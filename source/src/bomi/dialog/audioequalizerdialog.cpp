@@ -15,7 +15,8 @@ struct AudioEqualizerDialog::Data {
     AudioEqualizerDialog *p = nullptr;
     EqualizerState *state = nullptr;
     std::array<QSlider*, Eq::bands()> sliders;
-    SwitchButton *enabled = nullptr;
+    SwitchButton *enabled = nullptr, *autoGain = nullptr;
+    QLabel *gain = nullptr;
     QListWidget *list = nullptr;
     QLabel *title = nullptr;
     QPushButton *save = nullptr, *revert = nullptr, *rename = nullptr, *remove = nullptr;
@@ -91,6 +92,10 @@ struct AudioEqualizerDialog::Data {
         for (int i = 0; i < Eq::bands(); ++i)
             sliders[i]->setValue(qRound(state->current()[i] * Factor));
         enabled->setChecked(state->isEnabled());
+        autoGain->setChecked(state->autoGain());
+        const auto peak = state->current().peak();
+        gain->setText(!state->autoGain() || peak < 0.05 ? QString()
+                      : tr("Volume lowered by %1 dB").arg(peak, 0, 'f', 1));
         title->setText(preset.isEmpty() ? tr("Not saved") : modified ? tr("%1 (changed)").arg(EqualizerState::name(preset))
                                                                      : EqualizerState::name(preset));
         save->setEnabled(modified);
@@ -228,6 +233,16 @@ AudioEqualizerDialog::AudioEqualizerDialog(EqualizerState *state, QWidget *paren
         });
     }
     vbox->addLayout(body);
+
+    auto bottom = new QHBoxLayout;
+    d->autoGain = new SwitchButton(tr("Prevent clipping"));
+    d->autoGain->setToolTip(tr("Lowers the volume by as much as the equalizer boosts the sound."));
+    d->gain = new QLabel;
+    bottom->addWidget(d->autoGain);
+    bottom->addSpacing(12);
+    bottom->addWidget(d->gain, 1);
+    vbox->addLayout(bottom);
+    connect(d->autoGain, &QAbstractButton::toggled, this, [=] (bool on) { if (!d->filling) state->setAutoGain(on); });
 
     connect(d->enabled, &QAbstractButton::toggled, this, [=] (bool on) { if (!d->filling) state->setEnabled(on); });
     connect(d->list, &QListWidget::currentItemChanged, this, [=] (QListWidgetItem *item) {

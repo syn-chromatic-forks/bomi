@@ -20,7 +20,7 @@ struct AudioController::Data {
     ChannelLayout layout = ChannelLayout::_2_0;
     ChannelLayoutMap map = ChannelLayoutMap::default_();
     AudioEqualizer eq;
-    bool eqEnabled = true;
+    bool eqEnabled = true, eqAutoGain = true;
     AudioNormalizerOption normalizerOption = AudioNormalizerOption::default_();
     AudioFormat in, out;
     mp_chmap inChmap;
@@ -111,8 +111,11 @@ auto AudioController::filterChain(bool tempoScaler, bool normalizer, ChannelLayo
             if (!eq.isEmpty()) eq += ',';
             eq += "equalizer=f=" + num(AudioEqualizer::freqeuncy(i)) + ":t=o:w=1:g=" + num(db);
         }
+        QByteArray gain; // as much down as the equalizer boosts
+        if (d->eqAutoGain && d->eq.peak() > 0.05)
+            gain = "volume=-" + num(d->eq.peak()) + "dB,";
         if (!eq.isEmpty())
-            fs.push_back("lavfi=[" + eq + ']');
+            fs.push_back("lavfi=[aformat=sample_fmts=fltp," + gain + eq + ']'); // float: 16 bit audio would clip in here
     }
     if (d->softClip)
         fs.push_back("lavfi=[asoftclip=type=tanh]"_b);
@@ -220,6 +223,12 @@ auto AudioController::setChannelLayoutMap(const ChannelLayoutMap &map) -> void
 auto AudioController::setOutputChannelLayout(ChannelLayout layout) -> void
 {
     if (_Change(d->layout, layout))
+        rebuild();
+}
+
+auto AudioController::setEqualizerAutoGain(bool on) -> void
+{
+    if (_Change(d->eqAutoGain, on))
         rebuild();
 }
 

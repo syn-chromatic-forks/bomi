@@ -250,6 +250,7 @@ public:
     auto setAudioAmp(double amp) -> void;
     auto setAudioMuted(bool muted) -> void;
     auto setAudioEqualizer(const AudioEqualizer &eq) -> void;
+    auto setAudioEqualizerAutoGain(bool on) -> void;
     auto setAudioEqualizerEnabled(bool on) -> void; // off: bypassed, keeps the gains
     auto audioDeviceList() const -> QList<AudioDevice>;
     auto stop() -> void;

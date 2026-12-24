@@ -702,6 +702,8 @@ auto MainWindow::Data::plugMenu() -> void
     // another file, when Preferences > Playback remembers the equalizer per file
     connect(e.params(), &MrlState::audio_equalizer_changed, eqState, &EqualizerState::sync);
     e.setAudioEqualizerEnabled(eqState->isEnabled());
+    e.setAudioEqualizerAutoGain(eqState->autoGain());
+    connect(eqState, &EqualizerState::autoGainChanged, p, [=] (bool on) { e.setAudioEqualizerAutoGain(on); });
     auto eqAction = audio[u"equalizer"_q];
     eqAction->setChecked(eqState->isEnabled());
     connect(eqState, &EqualizerState::enabledChanged, p, [=] (bool on) {

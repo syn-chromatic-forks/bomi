@@ -59,6 +59,31 @@ auto AudioEqualizer::prepare(Preset preset) -> std::initializer_list<double>
     }
 }
 
+auto AudioEqualizer::peak() const -> double
+{
+    // the same filters as FFmpeg's "equalizer" with a width of one octave
+    constexpr double rate = 48000;
+    double peak = 0;
+    for (double f = 20; f < 20000; f *= 1.03) {
+        const double w = 2 * M_PI * f / rate;
+        double sum = 0;
+        for (int i = 0; i < size(); ++i) {
+            if (m_dbs[i] == 0.0)
+                continue;
+            const double w0 = 2 * M_PI * s_freqs[i] / rate, A = std::pow(10, m_dbs[i] / 40);
+            const double alpha = std::sin(w0) * std::sinh(M_LN2 / 2 * w0 / std::sin(w0));
+            // |1 + k*alpha + b*z + (1 - k*alpha)*z^2| at z = e^-jw, without the common factor
+            const auto mag2 = [&] (double k) {
+                const double re = 2 * (std::cos(w) - std::cos(w0)), im = 2 * k * alpha * std::sin(w);
+                return re * re + im * im;
+            };
+            sum += 10 * std::log10(qMax(mag2(A), 1e-20) / qMax(mag2(1 / A), 1e-20));
+        }
+        peak = qMax(peak, sum);
+    }
+    return peak;
+}
+
 auto AudioEqualizer::name(Preset preset) -> QString
 {
     switch (preset) {

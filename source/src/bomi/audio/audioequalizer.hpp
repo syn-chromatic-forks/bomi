@@ -40,6 +40,8 @@ public:
     static constexpr auto min() -> double { return -max(); }
     auto isZero() const -> bool
         { for (auto v : m_dbs) { if (v != 0.0) return false; } return true; }
+    // the highest boost at any frequency in dB, at least 0; neighbouring bands add up
+    auto peak() const -> double;
     static auto name(Preset preset) -> QString;
     auto toJson() const -> QJsonObject;
     auto setFromJson(const QJsonObject &json) -> bool;

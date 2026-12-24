@@ -23,6 +23,8 @@ public:
     auto userPresets() const -> QStringList;    // names, sorted
 
     auto setEnabled(bool on) -> void;
+    auto autoGain() const -> bool;              // lower the volume so that boosts can't clip
+    auto setAutoGain(bool on) -> void;
     auto setGain(int band, double dB) -> void;
     auto select(const QString &key) -> void;
     auto revert() -> void;                      // back to the preset as it was saved
@@ -32,6 +34,7 @@ public:
     auto sync(const AudioEqualizer &eq) -> void; // the player changed the gains (another file)
 signals:
     void enabledChanged(bool on);
+    void autoGainChanged(bool on);
     void gainsChanged();                        // changed here: has to be sent to the player
     void changed();                             // anything the window shows
 private:

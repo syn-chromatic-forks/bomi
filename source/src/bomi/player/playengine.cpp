@@ -1467,6 +1467,11 @@ auto PlayEngine::stateText() const -> QString
     }
 }
 
+auto PlayEngine::setAudioEqualizerAutoGain(bool on) -> void
+{
+    d->ac->setEqualizerAutoGain(on);
+}
+
 auto PlayEngine::setAudioEqualizerEnabled(bool on) -> void
 {
     d->ac->setEqualizerEnabled(on);

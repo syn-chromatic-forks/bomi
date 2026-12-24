@@ -18,7 +18,7 @@ struct EqualizerState::Data {
     QString path, preset = builtinKey(AudioEqualizer::Flat);
     AudioEqualizer eq;
     QMap<QString, AudioEqualizer> user;
-    bool enabled = true;
+    bool enabled = true, autoGain = true;
     QTimer saver; // dragging a slider changes the gains many times a second
 
     auto gains(const QString &key, AudioEqualizer *eq) const -> bool
@@ -70,6 +70,7 @@ struct EqualizerState::Data {
                 user[name] = eq;
         }
         enabled = json[u"enabled"_q].toBool(true);
+        autoGain = json[u"auto_gain"_q].toBool(true);
         eq.setFromJson(json[u"current"_q].toObject());
         preset = json[u"preset"_q].toString();
         AudioEqualizer unused;
@@ -87,6 +88,7 @@ struct EqualizerState::Data {
         }
         QJsonObject json;
         json[u"enabled"_q] = enabled;
+        json[u"auto_gain"_q] = autoGain;
         json[u"preset"_q] = preset;
         json[u"current"_q] = eq.toJson();
         json[u"presets"_q] = presets;
@@ -141,6 +143,17 @@ auto EqualizerState::setEnabled(bool on) -> void
         return;
     d->saver.start();
     emit enabledChanged(on);
+    emit changed();
+}
+
+auto EqualizerState::autoGain() const -> bool { return d->autoGain; }
+
+auto EqualizerState::setAutoGain(bool on) -> void
+{
+    if (!_Change(d->autoGain, on))
+        return;
+    d->saver.start();
+    emit autoGainChanged(on);
     emit changed();
 }
 
