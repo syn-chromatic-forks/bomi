@@ -1,0 +1,52 @@
+--- a/video/out/vo_libmpv.c
++++ b/video/out/vo_libmpv.c
+@@ -97,6 +97,7 @@
+     bool imgfmt_supported[IMGFMT_END - IMGFMT_START];
+     bool need_reconfig;
+     bool need_resize;
++    bool offline; // bomi
+     bool need_reset;
+     bool need_update_external;
+     struct vo *vo;
+@@ -485,6 +486,29 @@
+     return res;
+ }
+ 
++// bomi, for exporting: never skip a frame because rendering is slow
++MPV_EXPORT void bomi_mpv_set_offline(mpv_render_context *ctx, int offline);
++void bomi_mpv_set_offline(mpv_render_context *ctx, int offline)
++{
++    mp_mutex_lock(&ctx->lock);
++    ctx->offline = offline;
++    mp_cond_broadcast(&ctx->video_wait);
++    mp_mutex_unlock(&ctx->lock);
++}
++
++// bomi: the time in the video of the frame that is rendered next, in seconds
++MPV_EXPORT int bomi_mpv_next_pts(mpv_render_context *ctx, double *pts);
++int bomi_mpv_next_pts(mpv_render_context *ctx, double *pts)
++{
++    mp_mutex_lock(&ctx->lock);
++    struct vo_frame *frame = ctx->next_frame;
++    bool ok = frame && frame->current && frame->current->pts != MP_NOPTS_VALUE;
++    if (ok)
++        *pts = frame->current->pts;
++    mp_mutex_unlock(&ctx->lock);
++    return ok;
++}
++
+ static bool draw_frame(struct vo *vo, struct vo_frame *frame)
+ {
+     struct vo_priv *p = vo->priv;
+@@ -511,8 +535,10 @@
+ 
+     // Wait until frame was rendered
+     while (ctx->next_frame) {
++        if (ctx->offline)
++            until = mp_time_ns() + MP_TIME_MS_TO_NS(200);
+         if (mp_cond_timedwait_until(&ctx->video_wait, &ctx->lock, until)) {
+-            if (ctx->next_frame) {
++            if (ctx->next_frame && !ctx->offline) {
+                 MP_VERBOSE(vo, "mpv_render_context_render() not being called "
+                            "or stuck.\n");
+                 goto done;

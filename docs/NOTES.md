@@ -59,6 +59,13 @@
 - The running exe can be renamed, not overwritten: old files go to `update/old`, new ones in place, back again on errors.
   The next start deletes `update`. `config`, `downloads` and `bomi.ini` are never touched.
 
+## Export (work in progress)
+- `export/exporter.cpp` renders with its own mpv, untimed, and `export/encoder.cpp` encodes in a second thread. Runs as
+  `bomi.exe --export...`, a process of its own on the same graphics card as the player.
+- `scripts/patches/mpv-offline-render.patch`: mpv must not skip frames when rendering takes long, and tells each frame's time.
+- The picture is converted to NV12 on the graphics card and read back with four buffers in flight.
+- `EXPORT_TEST.bat` measures where the time goes.
+
 ## Loops and playlists
 - Repeat with one file: mpv's `loop-file`, files up to 1.5 GB kept in RAM.
 - Next local file: appended to mpv's playlist (`prefetch-playlist`). `Mpv::holdFrame` keeps the last picture until the

@@ -1,6 +1,7 @@
 #include "playengine_p.hpp"
 #include "os/gpuinfo.hpp"
 #include "misc/addons.hpp"
+#include "video/upscalershaders.hpp"
 #include <QLockFile>
 #include <QDateTime>
 #include <QTimer>
@@ -131,27 +132,6 @@ auto PlayEngine::Data::videoSubOptions(const MrlState *s) const -> QByteArray
         return '%' + QByteArray::number(cs.length()) + '%' + cs;
     };
 
-    // upscaler modes 4..12: neural/FSR shader chains (files shipped in <bomi>/shaders); mpv's
-    // scaler (ewa_lanczossharp) does whatever scaling the shaders leave
-    static const QVector<QStringList> chains = {
-        {}, {}, {}, {},
-        { u"FSR.glsl"_q },
-        { u"FSRCNNX_x2_8-0-4-1.glsl"_q },
-        { u"FSRCNNX_x2_16-0-4-1.glsl"_q },
-        { u"Anime4K_Clamp_Highlights.glsl"_q, u"Anime4K_Restore_CNN_M.glsl"_q, u"Anime4K_Upscale_CNN_x2_M.glsl"_q,
-          u"Anime4K_AutoDownscalePre_x2.glsl"_q, u"Anime4K_AutoDownscalePre_x4.glsl"_q, u"Anime4K_Upscale_CNN_x2_S.glsl"_q },
-        { u"Anime4K_Clamp_Highlights.glsl"_q, u"Anime4K_Restore_CNN_VL.glsl"_q, u"Anime4K_Upscale_CNN_x2_VL.glsl"_q,
-          u"Anime4K_AutoDownscalePre_x2.glsl"_q, u"Anime4K_AutoDownscalePre_x4.glsl"_q, u"Anime4K_Upscale_CNN_x2_M.glsl"_q },
-        { u"Anime4K_Clamp_Highlights.glsl"_q, u"Anime4K_Restore_CNN_Soft_M.glsl"_q, u"Anime4K_Upscale_CNN_x2_M.glsl"_q,
-          u"Anime4K_AutoDownscalePre_x2.glsl"_q, u"Anime4K_AutoDownscalePre_x4.glsl"_q, u"Anime4K_Upscale_CNN_x2_S.glsl"_q },
-        { u"Anime4K_Clamp_Highlights.glsl"_q, u"Anime4K_Restore_CNN_Soft_VL.glsl"_q, u"Anime4K_Upscale_CNN_x2_VL.glsl"_q,
-          u"Anime4K_AutoDownscalePre_x2.glsl"_q, u"Anime4K_AutoDownscalePre_x4.glsl"_q, u"Anime4K_Upscale_CNN_x2_M.glsl"_q },
-        { u"Anime4K_Clamp_Highlights.glsl"_q, u"Anime4K_Upscale_Denoise_CNN_x2_M.glsl"_q,
-          u"Anime4K_AutoDownscalePre_x2.glsl"_q, u"Anime4K_AutoDownscalePre_x4.glsl"_q, u"Anime4K_Upscale_CNN_x2_S.glsl"_q },
-        { u"Anime4K_Clamp_Highlights.glsl"_q, u"Anime4K_Upscale_Denoise_CNN_x2_VL.glsl"_q,
-          u"Anime4K_AutoDownscalePre_x2.glsl"_q, u"Anime4K_AutoDownscalePre_x4.glsl"_q, u"Anime4K_Upscale_CNN_x2_M.glsl"_q },
-    };
-
     OptionList opts(':');
     if (upscaler == 1)
         opts.add("scale", "lanczos"_b);
@@ -184,16 +164,11 @@ auto PlayEngine::Data::videoSubOptions(const MrlState *s) const -> QByteArray
                            % (upscaler == 3 ? "/shaders/cas-strong.glsl"_a : "/shaders/cas.glsl"_a)).toUtf8();
         opts.addRaw("post-shaders", path);
     }
-    if (upscaler >= 4 && upscaler < chains.size()) {
-        const QString dir = QCoreApplication::applicationDirPath() % "/shaders/"_a; // QString, not auto (QStringBuilder)
-        for (auto &file : chains[upscaler]) {
-            const QString path = dir % file;
-            if (!QFileInfo::exists(path)) {
-                _Error("Upscaler shader is missing: %%", path);
-                continue;
-            }
+    for (auto &path : upscalerShaders(upscaler)) {
+        if (QFileInfo::exists(path))
             opts.addRaw("post-shaders", path.toUtf8());
-        }
+        else
+            _Error("Upscaler shader is missing: %%", path);
     }
     return opts.get();
 }

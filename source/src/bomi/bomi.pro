@@ -82,6 +82,9 @@ RESOURCES += rsclist.qrc
 HEADERS += \
     os/gpuinfo.hpp \
     misc/addons.hpp \
+    export/exporter.hpp \
+    export/encoder.hpp \
+    video/upscalershaders.hpp \
     misc/job.hpp \
     dialog/updatedialog.hpp \
     misc/apptheme.hpp \
@@ -476,6 +479,9 @@ SOURCES += \
     os/os.cpp \
     os/gpuinfo.cpp \
     misc/addons.cpp \
+    export/exporter.cpp \
+    export/encoder.cpp \
+    export/exporttest.cpp \
     misc/job.cpp \
     dialog/updatedialog.cpp \
     misc/apptheme.cpp \
