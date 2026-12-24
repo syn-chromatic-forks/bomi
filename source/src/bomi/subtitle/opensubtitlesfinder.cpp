@@ -1,187 +1,296 @@
 #include "opensubtitlesfinder.hpp"
+#include "opensubtitleskey.hpp"
+#include "player/app.hpp"
 #include "player/mrl.hpp"
-#include "misc/xmlrpcclient.hpp"
-#include "misc/locale.hpp"
+#include "misc/job.hpp"
+#include "misc/log.hpp"
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QRegularExpression>
 
-SIA _Args() -> QVariantList { return QVariantList(); }
-auto translator_display_language(const QString &iso) -> QString;
+DECLARE_LOG_CONTEXT(OpenSubtitles)
+
+namespace {
+
+const char *const Api = "https://api.opensubtitles.com/api/v1/";
+constexpr int MaxPages = 4; // of 50 subtitles
+
+using Params = QMap<QString, QString>; // sorted, the server wants it so
+
+struct Result {
+    QMap<QString, QString> languages;
+    QVector<SubtitleLink> links;
+    QByteArray data;
+    int remaining = -1;
+    bool exact = false, download = false;
+};
+
+// the name can come from anybody and becomes a file name
+auto toFileName(QString name) -> QString
+{
+    static const QRegularExpression bad(QStringLiteral("[\\\\/:*?\"<>|\\x00-\\x1f]"));
+    static const QRegularExpression ext(QStringLiteral("\\.(srt|sub|ass|ssa|smi|vtt|txt)$"),
+                                        QRegularExpression::CaseInsensitiveOption);
+    name.replace(bad, u"_"_q);
+    name.remove(ext);
+    name = name.trimmed().left(150);
+    return (name.isEmpty() ? u"subtitle"_q : name) % ".srt"_a;
+}
+
+// ---- in the job's thread ----
+
+auto call(Job &job, const QString &path, const QByteArray &post, QJsonObject *json) -> QString
+{
+    QStringList args{ u"-H"_q, QString::fromLatin1("Api-Key: " OPENSUBTITLES_KEY),
+                      u"-H"_q, u"Accept: application/json"_q,
+                      u"-A"_q, "Bomi v"_a % QString::fromLatin1(cApp.version()) };
+    if (!post.isEmpty())
+        args << u"-H"_q << u"Content-Type: application/json"_q << u"--data-binary"_q << QString::fromLatin1(post);
+    args << QString::fromLatin1(Api) % path;
+    QByteArray body;
+    int status = 0;
+    const auto error = request(job, args, &body, &status);
+    if (!error.isEmpty() || job.canceled)
+        return error;
+    *json = QJsonDocument::fromJson(body).object();
+    if (status == 200 && !json->isEmpty())
+        return QString();
+    auto message = json->value(u"message"_q).toString().simplified();
+    if (message.isEmpty())
+        message = json->value(u"errors"_q).toArray().first().toString().simplified();
+    _Error("The server answered %%: %%", status, message);
+    if (status == 401 || status == 403)
+        return OpenSubtitlesFinder::tr("OpenSubtitles.com did not accept this version of Bomi");
+    if (status == 429)
+        return OpenSubtitlesFinder::tr("Too many requests, try again in a moment");
+    if (!message.isEmpty()) // 406: no downloads left today, and when there are new ones
+        return message.left(300);
+    return OpenSubtitlesFinder::tr("OpenSubtitles.com has a problem (%1), try again later").arg(status);
+}
+
+auto findLanguages(Job &job, Result *result) -> void // not important enough to fail
+{
+    QJsonObject json;
+    if (!call(job, u"infos/languages"_q, QByteArray(), &json).isEmpty())
+        return;
+    for (const auto &it : json[u"data"_q].toArray()) {
+        const auto lang = it.toObject();
+        const auto code = lang[u"language_code"_q].toString().toLower();
+        if (!code.isEmpty())
+            result->languages[code] = lang[u"language_name"_q].toString();
+    }
+}
+
+auto findSubtitles(Job &job, Params params, Result *result) -> QString
+{
+    QVector<SubtitleLink> exact;
+    for (int page = 1; page <= MaxPages && !job.canceled; ++page) {
+        if (page > 1)
+            params[u"page"_q] = QString::number(page);
+        QString path = u"subtitles"_q;
+        for (auto it = params.cbegin(); it != params.cend(); ++it)
+            path += (it == params.cbegin() ? '?'_q : '&'_q) % it.key() % '='_q
+                    % QString::fromLatin1(QUrl::toPercentEncoding(it.value(), ","));
+        QJsonObject json;
+        const auto error = call(job, path, QByteArray(), &json);
+        if (!error.isEmpty()) {
+            if (page == 1)
+                return error;
+            break; // show what is there
+        }
+        for (const auto &it : json[u"data"_q].toArray()) {
+            const auto attr = it.toObject()[u"attributes"_q].toObject();
+            for (const auto &f : attr[u"files"_q].toArray()) {
+                const auto file = f.toObject();
+                SubtitleLink link;
+                link.fileId = qint64(file[u"file_id"_q].toDouble());
+                if (link.fileId <= 0)
+                    continue;
+                auto name = file[u"file_name"_q].toString();
+                if (name.isEmpty())
+                    name = attr[u"release"_q].toString();
+                link.fileName = toFileName(name);
+                link.date = attr[u"upload_date"_q].toString().left(10);
+                link.langCode = attr[u"language"_q].toString().toLower();
+                result->links.push_back(link);
+                if (attr[u"moviehash_match"_q].toBool())
+                    exact.push_back(link);
+            }
+        }
+        if (page >= json[u"total_pages"_q].toInt())
+            break;
+    }
+    if (!exact.isEmpty()) {
+        result->links = exact;
+        result->exact = true;
+    }
+    return QString();
+}
+
+auto downloadSubtitle(Job &job, qint64 fileId, Result *result) -> QString
+{
+    QJsonObject json;
+    const QByteArray post = "{\"file_id\":" + QByteArray::number(fileId) + ",\"sub_format\":\"srt\"}";
+    auto error = call(job, u"download"_q, post, &json);
+    if (!error.isEmpty() || job.canceled)
+        return error;
+    const auto link = json[u"link"_q].toString();
+    if (!link.startsWith("https://"_a))
+        return OpenSubtitlesFinder::tr("OpenSubtitles.com sent no subtitle");
+    result->remaining = json[u"remaining"_q].toInt(-1);
+    int status = 0;
+    error = request(job, { link }, &result->data, &status);
+    if (error.isEmpty() && !job.canceled && (status != 200 || result->data.isEmpty()))
+        return OpenSubtitlesFinder::tr("OpenSubtitles.com has a problem (%1), try again later").arg(status);
+    return error;
+}
+
+}
 
 struct OpenSubtitlesFinder::Data {
-    State state = Unavailable;
     OpenSubtitlesFinder *p = nullptr;
-    XmlRpcClient client;
-    QString token, error;
-    QTimer timer;
+    State state = Available;
+    QString error;
+    QStringList languages;
+    bool hasLanguages = false;
+    Job job;
+    Result result;
 
-    void setState(State s) {
-        if (_Change(state, s)) {
-            if (state != Error)
-                error.clear();
-            emit p->stateChanged();
-        }
-    }
-    void logout() {
-        if (!token.isEmpty()) {
-            client.call(u"LogOut"_q, QVariantList() << token, p);
-            token.clear();
-        }
-        setState(Unavailable);
-    }
-    void login() {
-        if (state == Connecting)
-            return;
-        setState(Connecting);
-        const auto args = _Args() << u""_q << u""_q << u""_q
-                                  << u"CMPlayerXmlRpcClient v0.1"_q;
-        client.call(u"LogIn"_q, args, p, [this] (const QVariantList &results) {
-            if (!results.isEmpty()) {
-                const auto map = results[0].toMap();
-                token = map[u"token"_q].toString();
-                if (token.isEmpty())
-                    setError(map[u"status"_q].toString());
-                else
-                    setState(Available);
-            } else
-                setError(tr("Cannot connect to server"));
-        });
-    }
-    void setError(const QString &error) {
-        this->error = error;
-        setState(Error);
-    }
-    auto call(const QVariantMap &map) -> void
+    auto setState(State s, const QString &e = QString()) -> void
     {
-        const auto args = _Args() << token << QVariant(QVariantList() << map);
-        client.call(u"SearchSubtitles"_q, args, p, [this] (const QVariantList &results) {
-            setState(Available);
-            if (results.isEmpty() || results.first().type() != QVariant::Map) {
-                emit p->found(QVector<SubtitleLink>());
-            } else {
-                const auto list = results.first().toMap()[u"data"_q].toList();
-                QVector<SubtitleLink> links;
-                for (auto &it : list) {
-                    if (it.type() != QVariant::Map)
-                        continue;
-                    auto const map = it.toMap();
-                    SubtitleLink link;
-                    link.fileName = map[u"SubFileName"_q].toString();
-                    link.date = map[u"SubAddDate"_q].toString();
-                    link.url = map[u"SubDownloadLink"_q].toString();
-                    link.langCode = map[u"SubLanguageID"_q].toString();
-                    if (link.langCode.isEmpty())
-                        link.langCode = map[u"ISO639"_q].toString();
-                    if (link.langCode.isEmpty())
-                        link.langCode = map[u"LanguageName"_q].toString();
-                    links.append(link);
-                }
-                emit p->found(links);
-            }
-        });
-        timer.stop();
-        timer.start();
+        error = e;
+        state = s;
+        emit p->stateChanged();
+    }
+    auto find(Params params) -> bool
+    {
+        if (!p->isAvailable())
+            return false;
+        if (!languages.isEmpty())
+            params[u"languages"_q] = languages.join(','_q);
+        const bool langs = !hasLanguages;
+        result = Result();
+        job.work = [=] (Job &job) {
+            if (langs)
+                findLanguages(job, &result);
+            return findSubtitles(job, params, &result);
+        };
+        setState(Finding);
+        job.start();
+        return true;
+    }
+    auto finish() -> void
+    {
+        job.wait();
+        const auto r = result;
+        if (!r.languages.isEmpty()) {
+            hasLanguages = true;
+            emit p->languagesFound(r.languages);
+        }
+        if (!job.error.isEmpty())
+            return setState(Error, job.error);
+        setState(Available);
+        if (r.download)
+            emit p->downloaded(r.data, r.remaining);
+        else
+            emit p->found(r.links, r.exact);
     }
 };
 
 OpenSubtitlesFinder::OpenSubtitlesFinder(QObject *parent)
-: QObject(parent), d(new Data) {
+    : QObject(parent), d(new Data)
+{
     d->p = this;
-    d->client.setUrl(QUrl(u"http://api.opensubtitles.org/xml-rpc"_q));
-    d->client.setCompressed(true);
-    d->login();
-    d->timer.setInterval(13 * 60 * 1000);
-    connect(&d->timer, &QTimer::timeout, this, [=] () {
-        if (d->token.isEmpty())
-            return;
-        const auto args = _Args() << d->token;
-        d->client.call(u"NoOperation"_q, args, this, [this] (const QVariantList &results) {
-            if (results.isEmpty() || results.first().type() != QVariant::Map)
-                d->setState(Unavailable);
-            else {
-                const auto status = results.first().toMap()[u"status"_q].toString();
-                if (status.startsWith("20"_a))
-                    return;// good
-                if (status.startsWith("406 "_a)) {
-                    d->setState(Unavailable);
-                    d->token.clear();
-                    d->login();
-                } else
-                    d->setError(status);
-            }
-        });
-    });
-    d->timer.start();
+    if (sizeof(OPENSUBTITLES_KEY) <= 1) {
+        d->state = Unavailable;
+        d->error = tr("This version of Bomi was built without a key for OpenSubtitles.com");
+    }
+    connect(&d->job, &QThread::finished, this, [this] () { d->finish(); });
 }
 
-OpenSubtitlesFinder::~OpenSubtitlesFinder() {
-    d->timer.stop();
-    d->logout();
+OpenSubtitlesFinder::~OpenSubtitlesFinder()
+{
+    d->job.canceled = true;
+    d->job.wait();
     delete d;
 }
 
-auto OpenSubtitlesFinder::find(const QString &tag) -> bool
+auto OpenSubtitlesFinder::setLanguages(const QStringList &codes) -> void
 {
-    if (d->state != Available || tag.isEmpty())
+    d->languages = codes;
+    d->languages.sort();
+}
+
+auto OpenSubtitlesFinder::find(const QString &name) -> bool
+{
+    const auto query = name.simplified().toLower();
+    if (query.isEmpty())
         return false;
-    d->setState(Finding);
-    QVariantMap map;
-    map[u"sublanguageid"_q] = u"all"_q;
-    map[u"tag"_q] = tag;
-    d->call(map);
-    return true;
+    return d->find({ { u"query"_q, query } });
 }
 
 auto OpenSubtitlesFinder::find(const QString &query, int season, int episode) -> bool
 {
-    if (d->state != Available || query.isEmpty())
+    const auto text = query.simplified().toLower();
+    if (text.isEmpty())
         return false;
-    d->setState(Finding);
-    QVariantMap map;
-    map[u"sublanguageid"_q] = u"all"_q;
-    map[u"query"_q] = query;
+    Params params{ { u"query"_q, text } };
     if (season >= 0)
-        map[u"season"_q] = season;
+        params[u"season_number"_q] = QString::number(season);
     if (episode >= 0)
-        map[u"episode"_q] = episode;
-    d->call(map);
-    return true;
+        params[u"episode_number"_q] = QString::number(episode);
+    return d->find(params);
 }
 
 auto OpenSubtitlesFinder::find(const Mrl &mrl) -> bool
 {
-    if (d->state != Available)
-        return false;
-    auto fileName = mrl.toLocalFile();
+    const auto fileName = mrl.toLocalFile();
     if (fileName.isEmpty())
         return false;
     QFile file(fileName);
     if (!file.open(QFile::ReadOnly))
         return false;
+    Params params{ { u"query"_q, QFileInfo(fileName).completeBaseName().simplified().toLower() } };
     const auto bytes = file.size();
     constexpr int len = 64*1024;
-    if (bytes < len)
-        return false;
-    d->setState(Finding);
-    constexpr int chunks = len/sizeof(quint64);
-    QDataStream in(&file);
-    in.setByteOrder(QDataStream::LittleEndian);
-    auto sum = [&chunks, &file, &in] (qint64 offset) {
-        file.seek(offset); quint64 hash = 0, chunk = 0;
-        for (int i=0; i<chunks; ++i) { in >> chunk; hash += chunk; } return hash;
-    };
-    quint64 h = bytes + sum(0) + sum(bytes-len);
-    auto hash = QString::number(h, 16);
-    if (hash.size() < 16)
-        hash = _N(0, 10, 16-hash.size(), '0'_q) + hash;
+    if (bytes >= len) {
+        QDataStream in(&file);
+        in.setByteOrder(QDataStream::LittleEndian);
+        auto sum = [&] (qint64 offset) {
+            file.seek(offset);
+            quint64 hash = 0, chunk = 0;
+            for (int i = 0; i < int(len/sizeof(quint64)); ++i) {
+                in >> chunk;
+                hash += chunk;
+            }
+            return hash;
+        };
+        const quint64 hash = bytes + sum(0) + sum(bytes - len);
+        params[u"moviehash"_q] = QString::number(hash, 16).rightJustified(16, '0'_q);
+    }
+    return d->find(params);
+}
 
-    QVariantMap map;
-    map[u"sublanguageid"_q] = u"all"_q;
-    map[u"moviehash"_q] = hash;
-    map[u"moviebytesize"_q] = bytes;
-    d->call(map);
+auto OpenSubtitlesFinder::download(qint64 fileId) -> bool
+{
+    if (!isAvailable())
+        return false;
+    d->result = Result();
+    d->result.download = true;
+    auto result = &d->result;
+    d->job.work = [=] (Job &job) { return downloadSubtitle(job, fileId, result); };
+    d->setState(Downloading);
+    d->job.start();
     return true;
 }
 
-auto OpenSubtitlesFinder::state() const -> OpenSubtitlesFinder::State
+auto OpenSubtitlesFinder::state() const -> State
 {
     return d->state;
+}
+
+auto OpenSubtitlesFinder::error() const -> QString
+{
+    return d->error;
 }

@@ -927,7 +927,7 @@ auto MainWindow::Data::plugMenu() -> void
                                    pref.preserve_file_name_format(),
                                    pref.preserve_fallback_folder());
             subFindDlg->setLoadFunc([=] (const QString &fileName) {
-                e.addSubtitleFiles(QStringList(fileName), pref.sub_enc());
+                e.addSubtitleFiles(QStringList(fileName), EncodingInfo::utf8()); // always, on this server
                 showMessage(tr("Downloaded"), QFileInfo(fileName).fileName());
             });
         }

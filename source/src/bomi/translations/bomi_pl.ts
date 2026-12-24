@@ -4876,8 +4876,8 @@ Proszę potwierdzić informacje uwierzytelniające i spróbować ponownie.</tran
     <name>SubtitleFindDialog</name>
     <message>
         <location filename="../dialog/subtitlefinddialog.cpp" line="297"/>
-        <source>Find Subtitle from OpenSubtitles.org</source>
-        <translation>Znajdź napisy w OpenSubtitles.org</translation>
+        <source>Find Subtitle from OpenSubtitles.com</source>
+        <translation>Znajdź napisy w OpenSubtitles.com</translation>
     </message>
     <message>
         <location filename="../ui/subtitlefinddialog.ui" line="147"/>

@@ -66,17 +66,49 @@ static auto curlError(int code, const QString &detail) -> QString
     }
 }
 
-auto download(Job &job, const QString &url, const QString &part, const std::function<void()> &tick) -> QString
+static auto curlProgram() -> QString
 {
 #ifdef Q_OS_WIN
     wchar_t sys[MAX_PATH] = {0};
     GetSystemDirectoryW(sys, MAX_PATH);
     const QString curl = QString::fromWCharArray(sys) % "\\curl.exe"_a;
-    if (!QFileInfo::exists(curl))
-        return Addons::tr("Windows' curl.exe is missing (needs Windows 10 version 1803 or newer)");
+    return QFileInfo::exists(curl) ? curl : QString();
 #else
-    const QString curl = u"curl"_q;
+    return u"curl"_q;
 #endif
+}
+
+auto request(Job &job, const QStringList &args, QByteArray *body, int *status) -> QString
+{
+    const auto curl = curlProgram();
+    if (curl.isEmpty())
+        return Addons::tr("Windows' curl.exe is missing (needs Windows 10 version 1803 or newer)");
+    QProcess proc;
+    proc.setProgram(curl);
+    proc.setArguments(QStringList{ u"-sSL"_q, u"--connect-timeout"_q, u"20"_q, u"--max-time"_q, u"60"_q,
+                                   u"-w"_q, u"\n%{http_code}"_q } + args);
+    if (!job.runProcess(proc, nullptr))
+        return Addons::tr("Could not start the download (%1)").arg(proc.errorString());
+    if (job.canceled)
+        return QString();
+    const int code = proc.exitStatus() == QProcess::NormalExit ? proc.exitCode() : -1;
+    if (code) {
+        const auto detail = QString::fromLocal8Bit(proc.readAllStandardError()).simplified().left(200);
+        _Error("Request failed (%%): %%", code, detail);
+        return curlError(code, detail);
+    }
+    *body = proc.readAllStandardOutput();
+    const int line = body->lastIndexOf('\n');
+    *status = body->mid(line + 1).trimmed().toInt();
+    body->truncate(qMax(0, line));
+    return QString();
+}
+
+auto download(Job &job, const QString &url, const QString &part, const std::function<void()> &tick) -> QString
+{
+    const auto curl = curlProgram();
+    if (curl.isEmpty())
+        return Addons::tr("Windows' curl.exe is missing (needs Windows 10 version 1803 or newer)");
     for (int attempt = 0; ; ++attempt) {
         QProcess proc;
         proc.setProgram(curl);

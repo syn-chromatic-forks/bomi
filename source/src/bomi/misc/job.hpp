@@ -25,6 +25,8 @@ protected:
 // all of these run in the job's thread and return an error message, or an empty string (also when canceled)
 // continues an unfinished 'part'
 auto download(Job &job, const QString &url, const QString &part, const std::function<void()> &tick) -> QString;
+// one answer of a server; args: more arguments for curl, with the address
+auto request(Job &job, const QStringList &args, QByteArray *body, int *status) -> QString;
 auto unpack(Job &job, const QString &archive, const QString &to, const QStringList &args = QStringList()) -> QString;
 auto isIntact(Job &job, const QString &path, qint64 size, const QByteArray &sha256) -> bool;
 // size of a file that another process is writing: the directory entry lags behind, an open handle doesn't

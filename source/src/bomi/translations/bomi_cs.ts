@@ -4876,8 +4876,8 @@ Potvrďte, prosím, údaje pro ověření pravosti a zkuste to znovu.</translati
     <name>SubtitleFindDialog</name>
     <message>
         <location filename="../dialog/subtitlefinddialog.cpp" line="297"/>
-        <source>Find Subtitle from OpenSubtitles.org</source>
-        <translation>Hledat titulky na OpenSubtitles.org</translation>
+        <source>Find Subtitle from OpenSubtitles.com</source>
+        <translation>Hledat titulky na OpenSubtitles.com</translation>
     </message>
     <message>
         <location filename="../ui/subtitlefinddialog.ui" line="147"/>

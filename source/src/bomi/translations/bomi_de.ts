@@ -4892,8 +4892,8 @@ Bitte best&#228;tigen Sie die Authentifizierungsinformationen und versuchen Sie 
     <name>SubtitleFindDialog</name>
     <message>
         <location filename="../dialog/subtitlefinddialog.cpp" line="297"/>
-        <source>Find Subtitle from OpenSubtitles.org</source>
-        <translation>Untertitel bei OpenSubtitles.org suchen</translation>
+        <source>Find Subtitle from OpenSubtitles.com</source>
+        <translation>Untertitel bei OpenSubtitles.com suchen</translation>
     </message>
     <message>
         <location filename="../ui/subtitlefinddialog.ui" line="147"/>

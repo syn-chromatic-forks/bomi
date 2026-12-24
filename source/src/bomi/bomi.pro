@@ -3,7 +3,7 @@ CONFIG += link_pkgconfig debug_and_release precompile_header \
 	c++14 object_parallel_to_source
 macx:CONFIG -= app_bundle
 
-QT = core gui network quick widgets sql xml svg
+QT = core gui network quick widgets sql svg
 PRECOMPILED_HEADER = stdafx.hpp
 precompile_header:!isEmpty(PRECOMPILED_HEADER): DEFINES += USING_PCH
 DESTDIR = $${PWD}/../../build
@@ -190,7 +190,7 @@ HEADERS += \
 	misc/downloader.hpp \
 	misc/actiongroup.hpp \
 	misc/dataevent.hpp \
-	misc/xmlrpcclient.hpp \
+	subtitle/opensubtitleskey.hpp \
 	misc/simplelistmodel.hpp \
 	misc/log.hpp \
 	misc/udf25.hpp \
@@ -405,7 +405,6 @@ SOURCES += \
 	misc/charsetdetector.cpp \
 	misc/downloader.cpp \
 	misc/actiongroup.cpp \
-	misc/xmlrpcclient.cpp \
 	misc/log.cpp \
 	misc/simplelistmodel.cpp \
 	misc/udf25.cpp \

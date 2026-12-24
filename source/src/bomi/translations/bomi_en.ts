@@ -4842,7 +4842,7 @@ Please confirm authentication informations and try again.</source>
     <name>SubtitleFindDialog</name>
     <message>
         <location filename="../dialog/subtitlefinddialog.cpp" line="297"/>
-        <source>Find Subtitle from OpenSubtitles.org</source>
+        <source>Find Subtitle from OpenSubtitles.com</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

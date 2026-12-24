@@ -1,7 +1,6 @@
 #include "subtitlefinddialog.hpp"
 #include "mbox.hpp"
 #include "player/mrl.hpp"
-#include "misc/downloader.hpp"
 #include "misc/simplelistmodel.hpp"
 #include "misc/objectstorage.hpp"
 #include "subtitle/opensubtitlesfinder.hpp"
@@ -13,7 +12,7 @@
 #include <QSortFilterProxyModel>
 
 enum CustomRole {
-    UrlRole = Qt::UserRole + 1,
+    FileIdRole = Qt::UserRole + 1,
     FileNameRole,
     LangCodeRole
 };
@@ -33,7 +32,7 @@ public:
         }
     }
     auto roleData(int row, int /*column*/, int role) const -> QVariant {
-        if (role == UrlRole)      return at(row).url;
+        if (role == FileIdRole)      return at(row).fileId;
         if (role == FileNameRole) return at(row).fileName;
         if (role == LangCodeRole) return at(row).langCode;
         return QVariant();
@@ -63,23 +62,26 @@ struct DownloadInfo {
     QString fileName;
 };
 
-SIA language(const QString &langCode) -> QString
+// the server has a few codes of its own, like pt-br: they need the server's name
+SIA languageName(const QString &code, const QString &name) -> QString
 {
-    const auto lang = Locale::isoToNativeName(langCode);
-    return lang.isEmpty() ? langCode : lang;
+    if (!name.isEmpty() && (code.size() > 3 || code == "at"_a || code == "ze"_a || code == "sx"_a))
+        return name;
+    const auto lang = Locale::isoToNativeName(code);
+    if (!lang.isEmpty() && lang != code)
+        return lang;
+    return name.isEmpty() ? code : name;
 }
 
 struct SubtitleFindDialog::Data {
     SubtitleFindDialog *p = nullptr;
     Ui::SubtitleFindDialog ui;
-    Downloader downloader;
     OpenSubtitlesFinder *finder = nullptr;
-    Mrl pending;
     SubtitleLinkModel model;
     LanguageFilterModel proxy;
-    QString fileName;
-    QMap<QUrl, DownloadInfo> downloads;
+    DownloadInfo download;
     QMap<QString, QString> languages; // code, name
+    QString message;
     QTemporaryDir temp;
     QFileInfo mediaFile;
     struct {
@@ -89,31 +91,38 @@ struct SubtitleFindDialog::Data {
     ObjectStorage storage;
     Load load;
 
-    auto fillLanguage(QVector<SubtitleLink> &links) -> bool
+    auto addLanguages(const QStringList &codes) -> void
     {
-        auto find = [&] (const QString &lang) -> bool {
-            for (int i = 0; i < ui.language->count(); ++i) {
-                if (ui.language->data(i).toString() == lang)
-                    return true;
-            }
-            return false;
-        };
-
-        auto size = ui.language->count();
-        for (auto &link : links) {
-            link.language = language(link.langCode);
-            if (find(link.langCode))
-                continue;
-            ui.language->addItem(link.language, link.langCode.toLower());
-            ui.language->setChecked(ui.language->count() - 1, true);
+        QSet<QString> known;
+        bool all = true; // somebody who picked languages doesn't want the new ones too
+        for (int i = 0; i < ui.language->count(); ++i) {
+            known.insert(ui.language->data(i).toString());
+            all &= ui.language->isChecked(i);
         }
-        if (size != ui.language->count())
+        const auto size = known.size();
+        for (auto &code : codes) {
+            if (code.isEmpty() || known.contains(code))
+                continue;
+            known.insert(code);
+            ui.language->addItem(languageName(code, languages[code]), code);
+            ui.language->setChecked(ui.language->count() - 1, all);
+        }
+        if (size != known.size())
             ui.language->sortItems();
-        return size != ui.language->count();
     }
-
-    void updateState() {
-        const bool ok = finder->isAvailable() && !downloader.isRunning();
+    auto applyLanguages() -> void
+    {
+        proxy.langCodes.clear();
+        for (auto &lang : ui.language->checkedData())
+            proxy.langCodes.push_back(lang.toString());
+        proxy.langCodes.sort();
+        proxy.invalidate();
+        const bool all = proxy.langCodes.size() == ui.language->count();
+        finder->setLanguages(all ? QStringList() : proxy.langCodes);
+    }
+    auto updateState() -> void
+    {
+        const bool ok = finder->isAvailable();
         ui.open->setEnabled(ok);
         ui.find_file->setEnabled(ok);
         ui.find_info->setEnabled(ok);
@@ -121,35 +130,29 @@ struct SubtitleFindDialog::Data {
         ui.language->setEnabled(ok);
         ui.get->setEnabled(ok);
         ui.view->setEnabled(ok);
-        ui.prog->setValue(0);
-        if (ok) {
-            ui.prog->setRange(0, 1);
-            if (!pending.isEmpty()) {
-                auto mrl = pending;
-                pending = Mrl();
-                p->find(mrl);
-            }
-        } else
-            ui.prog->setRange(0, 0);
-        updateStateText();
-    }
-    auto updateStateText() -> void
-    {
-        auto text = [=] () {
+        const bool busy = finder->state() & (OpenSubtitlesFinder::Finding | OpenSubtitlesFinder::Downloading);
+        ui.prog->setVisible(busy);
+        if (busy)
+            message.clear();
+        auto text = [&] () -> QString {
             switch (finder->state()) {
-            case OpenSubtitlesFinder::Connecting:
-                return tr("Connecting...");
             case OpenSubtitlesFinder::Finding:
                 return tr("Finding...");
+            case OpenSubtitlesFinder::Downloading:
+                return tr("Downloading...");
             case OpenSubtitlesFinder::Unavailable:
-                return tr("Unavailable");
             case OpenSubtitlesFinder::Error:
-                return tr("Error");
+                return finder->error();
             default:
-                return tr("Available");
+                return message;
             }
         };
         ui.state->setText(text());
+    }
+    auto setMessage(const QString &text) -> void
+    {
+        message = text;
+        updateState();
     }
     auto getNameToPreserve(const QString &subName) -> QString
     {
@@ -234,22 +237,13 @@ SubtitleFindDialog::SubtitleFindDialog(QWidget *parent)
     d->ui.view->header()->resizeSection(2, 150);
     d->finder = new OpenSubtitlesFinder;
     d->ui.open->set(PathButton::SingleFile, PathButton::Open);
-    connect(&d->downloader, &Downloader::started, [this] () { d->updateState(); });
-    connect(&d->downloader, &Downloader::progressed, [this] (qint64 written, qint64 total) {
-        d->ui.prog->setRange(0, total);
-        d->ui.prog->setValue(written);
-    });
-    connect(&d->downloader, &Downloader::finished, [this] () {
-        auto it = d->downloads.find(d->downloader.url());
-        Q_ASSERT(it != d->downloads.end());
-        d->writeData(*it, _Uncompress(d->downloader.data()));
-        d->downloads.erase(it);
-        d->updateState();
-    });
+    d->ui.prog->setRange(0, 0);
+    d->ui.state->setWordWrap(true);
+    d->ui.state->setTextFormat(Qt::PlainText);
     connect(d->ui.open, &PathButton::fileSelected,
             [this] (const QString &file) { if (!file.isEmpty()) find(file); });
     connect(d->ui.find_file, &QPushButton::clicked, this, [=] () {
-        if (d->mediaFile.exists())
+        if (d->mediaFile.isFile())
             find(d->mediaFile.absoluteFilePath());
     });
     connect(d->ui.find_info, &QPushButton::clicked, this, [=] () {
@@ -259,12 +253,7 @@ SubtitleFindDialog::SubtitleFindDialog(QWidget *parent)
     connect(d->ui.find_name, &QPushButton::clicked,
             this, [=] () { d->finder->find(d->ui.tag->text()); });
     connect(d->ui.language, &CheckListWidget::checkedItemsChanged, [=] () {
-        auto langs = d->ui.language->checkedData();
-        d->proxy.langCodes.clear();
-        for (auto &lang : langs)
-            d->proxy.langCodes.push_back(lang.toString());
-        d->proxy.langCodes.sort();
-        d->proxy.invalidate();
+        d->applyLanguages();
     });
     connect(d->ui.get, &QPushButton::clicked, [this] () {
         const auto index = d->ui.view->currentIndex();
@@ -278,32 +267,55 @@ SubtitleFindDialog::SubtitleFindDialog(QWidget *parent)
             if (info.fileName.isEmpty())
                 return;
         }
-        const auto url = d->ui.view->currentIndex().data(UrlRole).toUrl();
-        if (d->downloader.start(url))
-            d->downloads[d->downloader.url()] = info;
+        if (d->finder->download(index.data(FileIdRole).toLongLong()))
+            d->download = info;
     });
     connect(d->finder, &OpenSubtitlesFinder::stateChanged, this,
             [this] () { d->updateState(); });
-    connect(d->finder, &OpenSubtitlesFinder::found, this,
-            [this] (QVector<SubtitleLink> links) {
-        // Select first entry of list
-        d->ui.view->setCurrentIndex(d->ui.view->indexAt(QPoint()));
-        d->fillLanguage(links);
-        d->model.setList(links);
-        d->proxy.invalidate();
+    connect(d->finder, &OpenSubtitlesFinder::languagesFound, this,
+            [this] (const QMap<QString, QString> &names) {
+        d->languages = names;
+        d->addLanguages(names.keys());
     });
-    d->updateStateText();
+    connect(d->finder, &OpenSubtitlesFinder::found, this,
+            [this] (QVector<SubtitleLink> links, bool exact) {
+        QStringList codes;
+        for (auto &link : links) {
+            link.language = languageName(link.langCode, d->languages[link.langCode]);
+            codes.push_back(link.langCode);
+        }
+        d->addLanguages(codes);
+        d->model.setList(links);
+        d->applyLanguages();
+        d->ui.view->setCurrentIndex(d->proxy.index(0, 0));
+        if (links.isEmpty())
+            d->setMessage(tr("Nothing found"));
+        else if (exact)
+            d->setMessage(tr("Found %1, made for this file").arg(links.size()));
+        else
+            d->setMessage(tr("Found %1 by name").arg(links.size()));
+    });
+    connect(d->finder, &OpenSubtitlesFinder::downloaded, this,
+            [this] (const QByteArray &data, int remaining) {
+        if (remaining >= 0)
+            d->setMessage(tr("Downloaded, %1 more today").arg(remaining));
+        else
+            d->setMessage(tr("Downloaded"));
+        d->writeData(d->download, data);
+    });
+    d->updateState();
 
-    _SetWindowTitle(this, tr("Find Subtitle from OpenSubtitles.org"));
+    _SetWindowTitle(this, tr("Find Subtitle from OpenSubtitles.com"));
     d->storage.setObject(this, u"subtitle_find_dialog"_q);
-    d->storage.add("language", [=] () { return d->ui.language->toVariant(CheckListData); },
+    d->storage.add("languages", [=] () { return d->ui.language->toVariant(CheckListData); },
                    [=] (auto &var) { d->ui.language->setFromVariant(var, CheckListData); });
     d->storage.restore();
     for (int i = 0; i < d->ui.language->count(); ++i) {
         auto item = d->ui.language->item(i);
-        item->setText(language(d->ui.language->data(i).toString()));
+        item->setText(languageName(d->ui.language->data(i).toString(), item->text()));
     }
     d->ui.language->setHeaderCheckBox(d->ui.languageCheckBox);
+    d->applyLanguages();
     d->ui.view->setSortingEnabled(true);
 }
 
@@ -323,16 +335,18 @@ auto SubtitleFindDialog::setOptions(bool preserve, const QString &format,
 
 auto SubtitleFindDialog::find(const Mrl &mrl) -> void
 {
+    if (!mrl.isLocalFile()) { // nothing to find it by, but it can still be searched by its title
+        d->mediaFile = QFileInfo();
+        d->ui.fileName->clear();
+        return;
+    }
     d->mediaFile = QFileInfo(mrl.toLocalFile());
     d->ui.fileName->setText(d->mediaFile.fileName());
-    if (!d->finder->isAvailable()) {
-        d->pending = mrl;
-    } else if (!d->finder->find(mrl)) {
-        const auto name = mrl.displayName();
+    d->ui.tag->setText(d->mediaFile.completeBaseName());
+    if (d->finder->isAvailable() && !d->finder->find(mrl))
         MBox::warn(this, tr("Find Subtitle"),
-                   tr("Cannot find subtitles for %1.").arg(name),
+                   tr("Cannot find subtitles for %1.").arg(mrl.displayName()),
                    { BBox::Ok });
-    }
 }
 
 auto SubtitleFindDialog::setLoadFunc(Load &&load) -> void

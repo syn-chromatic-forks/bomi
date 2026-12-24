@@ -4876,8 +4876,8 @@ Please confirm authentication informations and try again.</source>
     <name>SubtitleFindDialog</name>
     <message>
         <location filename="../dialog/subtitlefinddialog.cpp" line="297"/>
-        <source>Find Subtitle from OpenSubtitles.org</source>
-        <translation>查找 OpenSubtitles.org 上的字幕</translation>
+        <source>Find Subtitle from OpenSubtitles.com</source>
+        <translation>查找 OpenSubtitles.com 上的字幕</translation>
     </message>
     <message>
         <location filename="../ui/subtitlefinddialog.ui" line="147"/>

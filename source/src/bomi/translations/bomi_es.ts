@@ -4879,8 +4879,8 @@ Por favor, confirme la informacion de acreditación e inténtelo de nuevo.</tran
     <name>SubtitleFindDialog</name>
     <message>
         <location filename="../dialog/subtitlefinddialog.cpp" line="297"/>
-        <source>Find Subtitle from OpenSubtitles.org</source>
-        <translation>Buscar subtítulos en OpenSubtitles.org</translation>
+        <source>Find Subtitle from OpenSubtitles.com</source>
+        <translation>Buscar subtítulos en OpenSubtitles.com</translation>
     </message>
     <message>
         <location filename="../ui/subtitlefinddialog.ui" line="147"/>
