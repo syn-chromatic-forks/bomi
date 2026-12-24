@@ -11,7 +11,7 @@ moved from its bundled 2016 mpv to current mpv.
 - **Upscalers:** FSR, FSRCNNX, Anime4K, CAS sharpening, NVIDIA RTX Video Super Resolution
 - **Frame generation:** RIFE on Vulkan (any GPU) or TensorRT (NVIDIA), up to any frame rate.
   Optional: downloaded inside Bomi when you want it
-- **Advanced colour editor,** render scale, live statistics
+- **Color editor,** render scale, live statistics
 - **Smooth loops and playlists** without a black frame between files
 
 ## Build
@@ -37,7 +37,7 @@ If MSYS2 is somewhere unusual, set the `MSYS2_ROOT` environment variable to its 
 ## Settings and backup
 
 Everything you set up is in the `config` folder next to `bomi.exe`: preferences, shortcuts, equalizer presets
-(`equalizer.json`), colours (`advanced-color.ini`), history and the last playlist. To back it up or move it to another
+(`equalizer.json`), colors (`advanced-color.ini`), history and the last playlist. To back it up or move it to another
 Bomi, close Bomi and copy that folder. Your own skins go into `config\skins`.
 
 Not in there: the GPU you chose for rendering and file associations (Windows stores those), and the downloads.

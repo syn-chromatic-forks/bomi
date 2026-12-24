@@ -10,7 +10,6 @@
 #include "dialog/advancedcolordialog.hpp"
 #include "dialog/audioequalizerdialog.hpp"
 #include "audio/equalizerstate.hpp"
-#include "dialog/videocolordialog.hpp"
 #include "dialog/urldialog.hpp"
 #include "dialog/openmediafolderdialog.hpp"
 #include "pref/prefdialog.hpp"
@@ -639,7 +638,7 @@ auto MainWindow::Data::plugMenu() -> void
         connect(fg[u"backend-vulkan"_q], &QAction::triggered, p, [=] () { setFrameGenBackend(0, true); });
         connect(fg[u"backend-trt"_q], &QAction::triggered, p, [=] () { setFrameGenBackend(1, true); });
         auto adv = new AdvancedColorDialog(&e); // created now so saved settings apply at startup
-        connect(video[u"advanced-color"_q], &QAction::triggered, p, [=] () { adv->show(); adv->raise(); });
+        connect(video(u"color"_q)[u"editor"_q], &QAction::triggered, p, [=] () { adv->show(); adv->raise(); });
         connect(&e, &PlayEngine::hwdecCurrentChanged, p, [=] () {
             if (upscalerStats)
                 showUpscalerStats();
@@ -665,14 +664,6 @@ auto MainWindow::Data::plugMenu() -> void
     });
 
     auto &vcolor = video(u"color"_q);
-    connect(vcolor[u"editor"_q], &QAction::triggered, p, [=] () {
-        if (!color) {
-            color = dialog<VideoColorDialog>();
-            color->setUpdateFunc([=] (auto &eq) { e.setVideoEqualizer(eq); });
-        }
-        color->setColor(e.params()->video_color());
-        color->show();
-    });
     VideoColor::for_type([=, &vcolor] (VideoColor::Type type) {
         const auto name = VideoColor::name(type);
         connect(vcolor.g(name), &ActionGroup::triggered, p, [=] (QAction *a) {
@@ -1043,7 +1034,6 @@ auto MainWindow::Data::deleteDialogs() -> void
     snapshot.clear();
     logViewer.clear();
     eq.clear();
-    color.clear();
     encoder.clear();
 }
 

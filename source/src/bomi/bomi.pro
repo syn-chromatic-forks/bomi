@@ -275,7 +275,6 @@ HEADERS += \
     misc/encodinginfo.hpp \
     widget/checklistwidget.hpp \
     subtitle/subtitleviewer.hpp \
-    dialog/videocolordialog.hpp \
     quick/algorithmobject.hpp \
     player/main.hpp \
     misc/stepinfo.hpp \
@@ -486,7 +485,6 @@ SOURCES += \
     misc/encodinginfo.cpp \
     widget/checklistwidget.cpp \
     subtitle/subtitleviewer.cpp \
-    dialog/videocolordialog.cpp \
     quick/algorithmobject.cpp \
     misc/stepinfo.cpp \
     player/mrlstate_old.cpp \

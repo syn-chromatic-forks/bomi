@@ -303,7 +303,7 @@ public:
     auto setFrameGenBackend(int backend, int trtModel) -> void;
     auto setFrameGenCustomFps(int fps) -> void;
     auto frameGenStats() const -> QString;
-    // advanced colour editor: user shaders (MAIN before upscaling, SCALED after), mpv deband, bypass
+    // advanced color editor: user shaders (MAIN before upscaling, SCALED after), mpv deband, bypass
     auto setAdvancedColor(const QByteArray &mainShader, const QByteArray &scaledShader,
                           int deband, bool bypass) -> void;
     auto setVideoDithering(Dithering dithering) -> void;

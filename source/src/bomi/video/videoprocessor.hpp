@@ -4,7 +4,7 @@
 // mpv port: Bomi's own video filter (inside the old bundled mpv) is replaced by
 // stock mpv features driven from here:
 //   deinterlacing -> mpv 'deinterlace' (bwdif for software decoding, d3d11vpp for d3d11va)
-//   colour space/range override -> vf 'format'
+//   color space/range override -> vf 'format'
 //   motion interpolation -> mpv display-sync interpolation (set in PlayEngine)
 //   skip to black frame -> lavfi 'blackframe' + vf-metadata polling
 

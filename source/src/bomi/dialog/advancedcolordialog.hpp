@@ -3,7 +3,7 @@
 
 class PlayEngine;
 
-// Tabbed colour/detail editor: builds mpv user shaders (tone/colour/effects before
+// Tabbed color/detail editor: builds mpv user shaders (tone/color/effects before
 // upscaling, sharpening after it). Settings are global, saved in <config>/advanced-color.ini.
 class AdvancedColorDialog : public QDialog {
 public:

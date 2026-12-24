@@ -252,7 +252,7 @@ static auto parseOptionString(const QByteArray &s) -> QVector<QPair<QByteArray, 
     return ret;
 }
 
-// old bomi colour-matrix snippet -> modern mpv user shader file
+// old bomi color-matrix snippet -> modern mpv user shader file
 static auto writeHookShader(const QByteArray &body) -> QByteArray
 {
     static int counter = 0;
@@ -536,7 +536,7 @@ auto PlayEngine::Data::updateFrameGen() -> void
 auto PlayEngine::Data::applyVideoOptions(const QByteArray &opts, bool interpolation) -> void
 {
     QList<QByteArray> shaders;
-    // advanced colour editor: colour first (before upscaler shaders on MAIN)
+    // advanced color editor: color first (before upscaler shaders on MAIN)
     if (!colorBypass && !colorMain.isEmpty())
         shaders.push_back(writeShaderFile("color", colorMain));
     for (auto &kv : parseOptionString(opts)) {
@@ -1656,7 +1656,7 @@ auto PlayEngine::Data::updateSubtitleStyle() -> void
     auto norm = [] (const QPointF &p) { return sqrt(p.x()*p.x() + p.y()*p.y()); };
     const auto &shadow = style.shadow;
     if (bbox.enabled) {
-        // box colour already set
+        // box color already set
     } else if (shadow.enabled) {
         mpv.setAsync("options/sub-shadow-color", color(shadow.color));
         mpv.setAsync("options/sub-shadow-offset", scaled(norm(shadow.offset)));

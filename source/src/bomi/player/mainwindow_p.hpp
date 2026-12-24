@@ -64,7 +64,7 @@ class SubtitleFindDialog;               class SnapshotDialog;
 class PrefDialog;                       class SubtitleViewer;
 class TrayIcon;                         class AudioEqualizerDialog;
 class EqualizerState;
-class IntrplDialog;                     class VideoColorDialog;
+class IntrplDialog;
 class EncoderDialog;                    class FileNameGenerator;
 
 struct MainWindow::Data {
@@ -112,7 +112,6 @@ struct MainWindow::Data {
     QSharedPointer<SubtitleViewer> sview;
     QSharedPointer<AudioEqualizerDialog> eq;
     EqualizerState *eqState = nullptr;
-    QSharedPointer<VideoColorDialog> color;
     QSharedPointer<IntrplDialog> intrpl, chroma, intrplDown;
     QSharedPointer<EncoderDialog> encoder;
     PlaylistModel playlist;

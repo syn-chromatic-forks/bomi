@@ -505,7 +505,6 @@ RootMenu::RootMenu()
             d->separator();
             d->action(u"info"_q, QT_TR_NOOP("Show GPU Info"));
         });
-        d->action(u"advanced-color"_q, QT_TR_NOOP("Advanced Colour Editor..."));
         d->menu(u"frame-gen"_q, QT_TR_NOOP("Frame Generation (RIFE)"), [=] () {
             auto g = d->group(u"mode"_q);
             g->setExclusive(true);

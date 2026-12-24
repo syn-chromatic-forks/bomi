@@ -1,5 +1,6 @@
 #include "advancedcolordialog.hpp"
 #include "player/playengine.hpp"
+#include "player/mrlstate.hpp"
 #include <QTabWidget>
 #include <QSlider>
 #include <QSettings>
@@ -15,11 +16,11 @@ const Spec s_specs[] = {
     {"blacks",     "Tone",    QT_TR_NOOP("Blacks"),            -100, 100, 0},
     {"whites",     "Tone",    QT_TR_NOOP("Whites"),            -100, 100, 0},
     {"gamma",      "Tone",    QT_TR_NOOP("Gamma"),             -100, 100, 0},
-    {"temp",       "Colour",  QT_TR_NOOP("Temperature"),       -100, 100, 0},
-    {"tint",       "Colour",  QT_TR_NOOP("Tint"),              -100, 100, 0},
-    {"vibrance",   "Colour",  QT_TR_NOOP("Vibrance"),          -100, 100, 0},
-    {"shtint",     "Colour",  QT_TR_NOOP("Shadows cool/warm"), -100, 100, 0},
-    {"hltint",     "Colour",  QT_TR_NOOP("Highlights cool/warm"), -100, 100, 0},
+    {"temp",       "Color",  QT_TR_NOOP("Temperature"),       -100, 100, 0},
+    {"tint",       "Color",  QT_TR_NOOP("Tint"),              -100, 100, 0},
+    {"vibrance",   "Color",  QT_TR_NOOP("Vibrance"),          -100, 100, 0},
+    {"shtint",     "Color",  QT_TR_NOOP("Shadows cool/warm"), -100, 100, 0},
+    {"hltint",     "Color",  QT_TR_NOOP("Highlights cool/warm"), -100, 100, 0},
     {"sharp",      "Detail",  QT_TR_NOOP("Sharpness"),            0, 100, 0},
     {"edges",      "Detail",  QT_TR_NOOP("Edge definition"),      0, 100, 0},
     {"clarity",    "Detail",  QT_TR_NOOP("Clarity"),           -100, 100, 0},
@@ -35,6 +36,8 @@ struct AdvancedColorDialog::Data {
     PlayEngine *engine = nullptr;
     QMap<QString, QSlider*> sliders;
     QPushButton *bypass = nullptr;
+    VideoColor::Array<QSlider*> basic; // MrlState::video_color, also in the menu
+    bool filling = false;
     QString iniPath;
     auto v(const char *k) const -> double { return sliders[_L(k)]->value() / 100.0; }
 };
@@ -47,10 +50,44 @@ AdvancedColorDialog::AdvancedColorDialog(PlayEngine *engine, QWidget *parent)
     const QString old = QCoreApplication::applicationDirPath() % "/advanced-color.ini"_a; // until 2.0
     if (!QFile::exists(d->iniPath))
         QFile::rename(old, d->iniPath);
-    setWindowTitle(tr("Advanced Colour Editor"));
+    setWindowTitle(tr("Color Editor"));
     QSettings ini(d->iniPath, QSettings::IniFormat);
     auto tabs = new QTabWidget;
     QMap<QString, QFormLayout*> forms;
+    auto addSlider = [=] (QFormLayout *form, const QString &label, int min, int max, int x) {
+        auto slider = new QSlider(Qt::Horizontal);
+        slider->setRange(min, max);
+        slider->setValue(x);
+        slider->setMinimumWidth(260);
+        auto value = new QLabel(QString::number(x));
+        value->setMinimumWidth(32);
+        auto row = new QHBoxLayout;
+        row->addWidget(slider);
+        row->addWidget(value);
+        form->addRow(label, row);
+        connect(slider, &QSlider::valueChanged, value, [=] (int x) { value->setNum(x); });
+        return slider;
+    };
+    auto basic = new QWidget;
+    auto basicForm = new QFormLayout(basic);
+    tabs->addTab(basic, tr("Basic"));
+    const auto now = engine->params()->video_color();
+    VideoColor::for_type([&] (VideoColor::Type type) {
+        auto slider = d->basic[type] = addSlider(basicForm, VideoColor::description(type), -100, 100, now[type]);
+        connect(slider, &QSlider::valueChanged, this, [=] (int x) {
+            if (d->filling)
+                return;
+            auto color = d->engine->params()->video_color();
+            color.set(type, x);
+            d->engine->setVideoEqualizer(color);
+        });
+    });
+    // changed with the menu, a shortcut or by another file
+    connect(engine->params(), &MrlState::video_color_changed, this, [=] (const VideoColor &color) {
+        d->filling = true;
+        VideoColor::for_type([=] (VideoColor::Type type) { d->basic[type]->setValue(color[type]); });
+        d->filling = false;
+    });
     for (auto &s : s_specs) {
         const auto tab = _L(s.tab);
         if (!forms.contains(tab)) {
@@ -58,18 +95,9 @@ AdvancedColorDialog::AdvancedColorDialog(PlayEngine *engine, QWidget *parent)
             forms[tab] = new QFormLayout(w);
             tabs->addTab(w, tr(s.tab));
         }
-        auto slider = new QSlider(Qt::Horizontal);
-        slider->setRange(s.min, s.max);
-        slider->setValue(ini.value(_L(s.key), s.def).toInt());
-        slider->setMinimumWidth(260);
-        auto value = new QLabel(QString::number(slider->value()));
-        value->setMinimumWidth(32);
-        auto row = new QHBoxLayout;
-        row->addWidget(slider);
-        row->addWidget(value);
-        forms[tab]->addRow(tr(s.label), row);
+        auto slider = addSlider(forms[tab], tr(s.label), s.min, s.max, ini.value(_L(s.key), s.def).toInt());
         d->sliders[_L(s.key)] = slider;
-        connect(slider, &QSlider::valueChanged, this, [=] (int x) { value->setNum(x); apply(); });
+        connect(slider, &QSlider::valueChanged, this, [=] () { apply(); });
     }
     d->bypass = new QPushButton(tr("Bypass (show original)"));
     d->bypass->setCheckable(true);
@@ -77,6 +105,7 @@ AdvancedColorDialog::AdvancedColorDialog(PlayEngine *engine, QWidget *parent)
     auto reset = new QPushButton(tr("Reset all"));
     connect(reset, &QPushButton::clicked, this, [=] () {
         for (auto &s : s_specs) d->sliders[_L(s.key)]->setValue(s.def);
+        d->engine->setVideoEqualizer(VideoColor());
     });
     auto close = new QPushButton(tr("Close"));
     connect(close, &QPushButton::clicked, this, &QDialog::hide);
@@ -106,8 +135,8 @@ auto AdvancedColorDialog::apply() -> void
     }
     QByteArray main, scaled;
     if (any) {
-        // tone + colour + effects on MAIN (RGB, before the upscaler)
-        main = "//!HOOK MAIN\n//!BIND HOOKED\n//!DESC bomi advanced colour\n"
+        // tone + color + effects on MAIN (RGB, before the upscaler)
+        main = "//!HOOK MAIN\n//!BIND HOOKED\n//!DESC bomi advanced color\n"
                "float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }\n"
                "vec4 hook() {\n vec4 col = HOOKED_texOff(0);\n vec3 c = col.rgb;\n"
                " const vec3 W = vec3(0.2126, 0.7152, 0.0722);\n"
