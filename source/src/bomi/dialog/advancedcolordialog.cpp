@@ -1,6 +1,7 @@
 #include "advancedcolordialog.hpp"
 #include "player/playengine.hpp"
 #include "player/mrlstate.hpp"
+#include "widget/switchbutton.hpp"
 #include <QTabWidget>
 #include <QSlider>
 #include <QSettings>
@@ -35,7 +36,7 @@ const Spec s_specs[] = {
 struct AdvancedColorDialog::Data {
     PlayEngine *engine = nullptr;
     QMap<QString, QSlider*> sliders;
-    QPushButton *bypass = nullptr;
+    SwitchButton *enabled = nullptr;
     VideoColor::Array<QSlider*> basic; // MrlState::video_color, also in the menu
     bool filling = false;
     QString iniPath;
@@ -99,9 +100,10 @@ AdvancedColorDialog::AdvancedColorDialog(PlayEngine *engine, QWidget *parent)
         d->sliders[_L(s.key)] = slider;
         connect(slider, &QSlider::valueChanged, this, [=] () { apply(); });
     }
-    d->bypass = new QPushButton(tr("Bypass (show original)"));
-    d->bypass->setCheckable(true);
-    connect(d->bypass, &QPushButton::toggled, this, [=] () { apply(); });
+    d->enabled = new SwitchButton(tr("Color adjustments on"));
+    d->enabled->setToolTip(tr("Switch off to see the original colors. Your settings stay as they are."));
+    d->enabled->setChecked(true);
+    connect(d->enabled, &QAbstractButton::toggled, this, [=] () { apply(); });
     auto reset = new QPushButton(tr("Reset all"));
     connect(reset, &QPushButton::clicked, this, [=] () {
         for (auto &s : s_specs) d->sliders[_L(s.key)]->setValue(s.def);
@@ -110,11 +112,11 @@ AdvancedColorDialog::AdvancedColorDialog(PlayEngine *engine, QWidget *parent)
     auto close = new QPushButton(tr("Close"));
     connect(close, &QPushButton::clicked, this, &QDialog::hide);
     auto bar = new QHBoxLayout;
-    bar->addWidget(d->bypass);
     bar->addWidget(reset);
     bar->addStretch();
     bar->addWidget(close);
     auto vbox = new QVBoxLayout(this);
+    vbox->addWidget(d->enabled);
     vbox->addWidget(tabs);
     vbox->addLayout(bar);
     apply();
@@ -174,5 +176,5 @@ auto AdvancedColorDialog::apply() -> void
                      " c += (c - wide) * " + num(clarity * 0.8) + " * (1.0 - abs(l - 0.5) * 2.0);\n"
                      " return vec4(clamp(c, 0.0, 1.0), col.a);\n}\n";
     }
-    d->engine->setAdvancedColor(main, scaled, d->sliders[u"deband"_q]->value(), d->bypass->isChecked());
+    d->engine->setAdvancedColor(main, scaled, d->sliders[u"deband"_q]->value(), !d->enabled->isChecked());
 }
