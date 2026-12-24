@@ -10,6 +10,8 @@
 #include "pref/pref.hpp"
 #include "widget/switchbutton.hpp"
 #include <QDesktopServices>
+#include <QDragEnterEvent>
+#include <QMimeData>
 #include <QElapsedTimer>
 #include <QFileDialog>
 #include <QInputDialog>
@@ -331,6 +333,10 @@ struct ExportDialog::Data {
 
     auto startExport() -> void
     {
+        if (file.isEmpty()) {
+            MBox::info(p, tr("Export Video"), tr("Open a video first."), {BBox::Ok});
+            return;
+        }
         const auto s = settings();
         bool download = false;
         const auto text = problem(s, &download);
@@ -775,6 +781,18 @@ ExportDialog::ExportDialog(EqualizerState *eq, const Player &player, QWidget *pa
     auto startHere = new QPushButton(tr("Start here")), endHere = new QPushButton(tr("End here")), whole = new QPushButton(tr("Whole video"));
     auto row = new QHBoxLayout;
     row->addWidget(d->range, 1);
+    if (player.open) {
+        auto open = new QPushButton(tr("Open video..."));
+        open->setAutoDefault(false);
+        row->insertWidget(0, open);
+        connect(open, &QPushButton::clicked, this, [=] () {
+            const auto name = _GetOpenFile(this, tr("Open video"), VideoExt);
+            if (!name.isEmpty())
+                d->player.open(name);
+        });
+        setAcceptDrops(true);
+        d->view->setMessage(tr("Drop a video here, or click \"Open video...\""));
+    }
     for (auto b : { startHere, endHere, whole }) {
         b->setAutoDefault(false);
         row->addWidget(b);
@@ -980,6 +998,23 @@ auto ExportDialog::setSource(const QString &file, double time, int audioTrack, c
         d->showPanel();
     else
         d->changed();
+}
+
+auto ExportDialog::dragEnterEvent(QDragEnterEvent *event) -> void
+{
+    if (!d->exporter && event->mimeData()->hasUrls())
+        event->acceptProposedAction();
+}
+
+auto ExportDialog::dropEvent(QDropEvent *event) -> void
+{
+    for (auto &url : event->mimeData()->urls()) {
+        if (url.isLocalFile() && !d->exporter) {
+            event->acceptProposedAction();
+            d->player.open(url.toLocalFile());
+            break;
+        }
+    }
 }
 
 auto ExportDialog::reject() -> void

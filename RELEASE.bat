@@ -9,6 +9,7 @@ set "OUT=bomi-build"
 set "STAGE=build\release\Bomi"
 
 if not exist "%OUT%\bomi.exe" goto notbuilt
+if not exist "%OUT%\bomi-export.exe" goto notbuilt
 if not exist "%OUT%\tools\7za.exe" goto notbuilt
 
 rem build\work has the source that bomi.exe was built from
@@ -27,6 +28,7 @@ if exist "%STAGE%" rmdir /s /q "%STAGE%"
 if exist "%STAGE%" goto failed
 mkdir "%STAGE%" || goto failed
 copy /y "%OUT%\bomi.exe" "%STAGE%\" >nul || goto failed
+copy /y "%OUT%\bomi-export.exe" "%STAGE%\" >nul || goto failed
 for %%d in (skins imports shaders translations QtQuick QtQuick.2 tools) do (
     if not exist "%OUT%\%%d" goto notbuilt
     robocopy "%OUT%\%%d" "%STAGE%\%%d" /e /njh /njs /ndl /nfl /np >nul

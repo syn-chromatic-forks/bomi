@@ -601,7 +601,7 @@ auto MainWindow::Data::plugMenu() -> void
             connect(up[QString::fromLatin1(rs[i])], &QAction::triggered, p,
                     [=] () { setRenderScale(i, true); });
         connect(up[u"cycle"_q], &QAction::triggered, p,
-                [=] () { setUpscaler((e.upscaler() + 1) % 14, true); });
+                [=] () { setUpscaler((pref.video_upscaler() + 1) % 14, true); });
         connect(up[u"stats"_q], &QAction::triggered, p,
                 [=] (bool on) { setUpscalerStats(on, true); });
         upscalerStatsTimer.setInterval(500);
@@ -628,7 +628,7 @@ auto MainWindow::Data::plugMenu() -> void
         for (int i = 0; i < 5; ++i)
             connect(fg[QString::fromLatin1(fgIds[i])], &QAction::triggered, p, [=] () { setFrameGen(i, true); });
         connect(fg[u"cycle"_q], &QAction::triggered, p,
-                [=] () { setFrameGen((e.frameGeneration() + 1) % 5, true); });
+                [=] () { setFrameGen((pref.video_frame_gen() + 1) % 5, true); });
         static const char *const fgGpus[] = {"gpu-auto", "gpu-nvidia", "gpu-amd"};
         for (int i = 0; i < 3; ++i)
             connect(fg[QString::fromLatin1(fgGpus[i])], &QAction::triggered, p, [=] () { setFrameGenGpu(i, true); });
@@ -915,6 +915,10 @@ auto MainWindow::Data::plugMenu() -> void
         if (!sview->isVisible())
             sview->setComponents(e.subtitleSelection());
         sview->setVisible(!sview->isVisible());
+    });
+    connect(menu[u"plain"_q], &QAction::toggled, p, [this] (bool on) { // only until Bomi is closed
+        e.setEnhancementsDisabled(on);
+        showMessage(tr("Enhancements"), on ? tr("Disabled") : tr("Enabled"));
     });
     connect(menu[u"pref"_q], &QAction::triggered, p, [this] () {
         if (!prefDlg) {

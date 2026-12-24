@@ -16,6 +16,14 @@ fi
 if ! cmp -s "$BUILD/bomi.exe" "$OUT/bomi.exe" && ! cp -f "$BUILD/bomi.exe" "$OUT/bomi.exe"; then
   echo "!!! Bomi is still running. Close it and start BUILD.bat again."; exit 1
 fi
+# opens only the export window, by starting bomi.exe
+src="$ROOT/source/src/bomi-export/main.c"
+if [ ! -f "$BUILD/bomi-export.exe" ] || [ "$src" -nt "$BUILD/bomi-export.exe" ]; then
+  echo '1 ICON "bomi.ico"' > "$BUILD/bomi-export.rc"
+  windres --include-dir "$ROOT/source/icons" "$BUILD/bomi-export.rc" -O coff -o "$BUILD/bomi-export.res"
+  gcc -Os -s -static -municode -mwindows -o "$BUILD/bomi-export.exe" "$src" "$BUILD/bomi-export.res" -lshell32
+fi
+cmp -s "$BUILD/bomi-export.exe" "$OUT/bomi-export.exe" || cp -f "$BUILD/bomi-export.exe" "$OUT/bomi-export.exe"
 # only copy what changed, and delete what is gone. Shaders: Bomi's own and the downloaded FSR, FSRCNNX, Anime4K
 sync() { rsync -rt --delete "$@"; }
 for d in skins imports; do sync "$ROOT/source/src/bomi/$d/" "$OUT/$d/"; done

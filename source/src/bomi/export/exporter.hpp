@@ -49,4 +49,7 @@ auto exportMain(int argc, char **argv) -> int;
 auto toJson(const MpvOptions &options) -> QJsonObject;
 auto mpvOptionsFromJson(const QJsonObject &json) -> MpvOptions;
 
+// the export window without the player (exportapp.cpp)
+auto exportWindowMain(const QString &file) -> int;
+
 #endif // EXPORTER_HPP

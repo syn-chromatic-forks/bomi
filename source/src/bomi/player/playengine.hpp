@@ -287,6 +287,9 @@ public:
     auto setChromaUpscalerMap(const IntrplParamSetMap &map) -> void;
     auto setMotionInterpolation(bool on) -> void;
     auto setUpscaler(int mode) -> void;
+    // plays the file as it is: no upscaler, render scale, frame generation, motion smoothing, colors, equalizer and
+    // normalizer. Their settings are kept and come back afterwards.
+    auto setEnhancementsDisabled(bool disabled) -> void;
     auto setRenderScale(double scale) -> void;
     auto upscaler() const -> int;
     // upscaler stats OSD: source size, rendered video size, mpv GPU time per frame (ms, -1 = unknown)

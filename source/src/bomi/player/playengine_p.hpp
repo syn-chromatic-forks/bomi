@@ -112,6 +112,8 @@ struct PlayEngine::Data {
     bool pauseAfterSkip = false, resume = false, hwdec = false;
     bool quit = false, preciseSeeking = false, mouseOnButton = false;
     bool filterResync = false, audioOnly = false, useIntrplDown = false;
+    bool plain = false; // enhancements disabled; what was chosen is in wanted
+    struct { int upscaler = 0, frameGen = 0; double renderScale = 1; bool colorBypass = false, equalizer = true; } wanted;
     int upscaler = 0; // 0 off, 1 sharp, 2 smooth, 3 strong
     QByteArray colorMain, colorScaled; int deband = 0; bool colorBypass = false;
     int decoder = 0;  // 0 auto, 1 DXVA2 zero-copy, 2 D3D11VA copy, 3 NVDEC

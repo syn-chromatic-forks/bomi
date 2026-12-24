@@ -13,6 +13,7 @@ public:
         std::function<void(bool)> setBusy;          // true: free the graphics card, false: come back
         std::function<void(const QString&)> play;
         std::function<void()> openDownloads;
+        std::function<void(const QString&)> open;   // only without the player: opens another video
     };
     ExportDialog(EqualizerState *eq, const Player &player, QWidget *parent = nullptr);
     ~ExportDialog();
@@ -21,6 +22,8 @@ public:
     auto isExporting() const -> bool;
 private:
     auto reject() -> void override;
+    auto dragEnterEvent(QDragEnterEvent *event) -> void override;
+    auto dropEvent(QDropEvent *event) -> void override;
     struct Data;
     Data *d;
 };

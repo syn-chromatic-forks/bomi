@@ -71,7 +71,7 @@ auto PlayEngine::Data::cleanTemp(bool ownOnly) -> void
 auto PlayEngine::Data::af(const MrlState *s) const -> QByteArray
 {
     // mpv port: stock lavfi chain built by AudioController (was bomi's own 'dummy' af)
-    return ac->filterChain(s->audio_tempo_scaler(), s->audio_volume_normalizer(),
+    return ac->filterChain(s->audio_tempo_scaler(), s->audio_volume_normalizer() && !plain,
                            s->audio_channel_layout());
 }
 
@@ -133,6 +133,7 @@ auto PlayEngine::Data::videoSubOptions(const MrlState *s) const -> QByteArray
         return '%' + QByteArray::number(cs.length()) + '%' + cs;
     };
 
+    const bool smooth = s->video_motion_interpolation() && !plain;
     OptionList opts(':');
     if (upscaler == 1)
         opts.add("scale", "lanczos"_b);
@@ -145,11 +146,11 @@ auto PlayEngine::Data::videoSubOptions(const MrlState *s) const -> QByteArray
         opts.add("dscale", s->d->intrplDown[s->video_interpolator_down()].toMpvOption("dscale"));
     opts.add("dither-depth", "auto"_b);
     opts.add("dither", _EnumData(s->video_dithering()));
-    opts.add("frame-queue-size", s->video_motion_interpolation() || vp->isSkipping() ? 1 : 3);
-    opts.add("frame-drop-mode", s->video_motion_interpolation() ? "block"_b : "clear"_b);
+    opts.add("frame-queue-size", smooth || vp->isSkipping() ? 1 : 3);
+    opts.add("frame-drop-mode", smooth ? "block"_b : "clear"_b);
     opts.add("fancy-downscaling", s->video_hq_downscaling());
     opts.add("sigmoid-upscaling", s->video_hq_upscaling() && OGL::is16bitFramebufferFormatSupported());
-    opts.add("interpolation", s->video_motion_interpolation());
+    opts.add("interpolation", smooth);
     const bool rgba16 = vr->framebufferObjectFormat() == OGL::RGBA16_UNorm;
     // FSRCNNX/Anime4K keep feature maps outside 0..1 in mpv's intermediate textures -> needs float FBOs
     if (upscaler >= 5)
@@ -491,7 +492,7 @@ auto PlayEngine::Data::updateVideoSubOptions() -> void
 {
     mutex.lock();
     auto opts = videoSubOptions(&params);
-    const bool intrpl = params.video_motion_interpolation();
+    const bool intrpl = params.video_motion_interpolation() && !plain;
     mutex.unlock();
     applyVideoOptions(opts, intrpl);
 }

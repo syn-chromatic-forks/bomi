@@ -733,6 +733,7 @@ RootMenu::RootMenu()
     });
 
     d->action(u"pref"_q, QT_TR_NOOP("Preferences"))->setMenuRole(QAction::PreferencesRole);
+    d->action(u"plain"_q, QT_TR_NOOP("Disable Enhancements"), true);
     d->menu(u"help"_q, QT_TR_NOOP("Help"), [=] () {
         d->action(u"update"_q, QT_TR_NOOP("Check for Updates..."));
         d->action(u"about"_q, QT_TR_NOOP("About bomi"))->setMenuRole(QAction::AboutRole);

@@ -103,6 +103,11 @@ int main(int argc, char **argv) {
 #endif
     if (argc > 1 && (!qstrcmp(argv[1], "--export") || !qstrcmp(argv[1], "--export-preview")))
         return exportMain(argc, argv);
+    // started by bomi-export.exe. Not for the processes that are started from here
+    const bool exportWindow = qEnvironmentVariableIsSet("BOMI_EXPORT_WINDOW");
+    const auto exportFile = qEnvironmentVariable("BOMI_EXPORT_FILE");
+    qunsetenv("BOMI_EXPORT_WINDOW");
+    qunsetenv("BOMI_EXPORT_FILE");
     QApplication::setAttribute(Qt::AA_X11InitThreads);
     QApplication::setOrganizationName(u"xylosper"_q);
     QApplication::setOrganizationDomain(u"xylosper.net"_q);
@@ -124,6 +129,8 @@ int main(int argc, char **argv) {
     for (auto fmt : QImageWriter::supportedImageFormats())
         writableImageExts.push_back(QString::fromLatin1(fmt));
 
+    if (exportWindow)
+        std::_Exit(exportWindowMain(exportFile)); // without saving anything: the player may be open
     if (app->executeToQuit())
         return 0;
 

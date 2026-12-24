@@ -82,6 +82,7 @@ auto MainWindow::Data::initContextMenu() -> void
     contextMenu.addSeparator();
     contextMenu.addAction(menu(u"video"_q)[u"export"_q]);
     contextMenu.addAction(menu[u"pref"_q]);
+    contextMenu.addAction(menu[u"plain"_q]);
     contextMenu.addAction(menu(u"help"_q)[u"update"_q]);
     contextMenu.addAction(menu(u"help"_q)[u"about"_q]);
     contextMenu.addAction(menu[u"exit"_q]);

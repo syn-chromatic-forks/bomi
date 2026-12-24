@@ -490,6 +490,7 @@ SOURCES += \
     video/colorgrade.cpp \
     video/framegen.cpp \
     export/worker.cpp \
+    export/exportapp.cpp \
     export/exportsettings.cpp \
     dialog/exportdialog.cpp \
     dialog/exportpreview.cpp \

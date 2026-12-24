@@ -64,6 +64,8 @@
   `bomi.exe --export...`, a process of its own on the same graphics card as the player.
 - `scripts/patches/mpv-offline-render.patch`: mpv must not skip frames when rendering takes long, and tells each frame's time.
 - The picture is converted to NV12 on the graphics card and read back with four buffers in flight.
+- `bomi-export.exe` (`source/src/bomi-export/main.c`) only starts `bomi.exe` with `BOMI_EXPORT_WINDOW` set, see
+  `export/exportapp.cpp`. Windows stores the graphics card per exe, so the work has to stay in `bomi.exe`.
 - `export/exportsettings.cpp` turns the panel's settings into mpv options, `dialog/exportdialog.cpp` is the panel. It talks to
   `export/worker.cpp` in JSON lines: `--export job.json` (pause, resume, cancel on stdin) and `--export-preview`.
 - The log has the time per frame for decoding, drawing, copying and encoding after each export.

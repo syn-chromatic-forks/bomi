@@ -45,6 +45,11 @@ checks by itself.
 Right-click > **Export Video...** makes a new file from the open video. It starts with the settings you are watching
 with; changes there don't affect the player. While it exports, the player gives the graphics card free.
 
+An exported file already has the enhancements in it. To play it as it is, turn on right-click > **Disable
+Enhancements**: it switches off everything at once until you click it again or close Bomi.
+
+`bomi-export.exe` opens the same window without the player. You can also drop a video on it.
+
 - **Preview:** wheel to zoom, drag to move, double-click for the whole picture. Drag the line to compare.
 - The encoder is chosen for your graphics card (NVIDIA, AMD, Intel) or the processor.
 

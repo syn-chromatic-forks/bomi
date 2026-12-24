@@ -1114,7 +1114,9 @@ auto PlayEngine::setColorSpace(ColorSpace space) -> void
 
 auto PlayEngine::setUpscaler(int mode) -> void
 {
-    mode = qBound(0, mode, 13);
+    d->wanted.upscaler = mode = qBound(0, mode, 13);
+    if (d->plain)
+        mode = 0;
     if (_Change(d->upscaler, mode)) {
         d->updateVideoScaler();
         d->updateVideoSubOptions();
@@ -1127,7 +1129,8 @@ auto PlayEngine::setUpscaler(int mode) -> void
 
 auto PlayEngine::setRenderScale(double scale) -> void
 {
-    d->vr->setRenderScale(scale);
+    d->wanted.renderScale = scale;
+    d->vr->setRenderScale(d->plain ? 1.0 : scale);
 }
 
 auto PlayEngine::renderStats() const -> RenderStats
@@ -1149,14 +1152,33 @@ auto PlayEngine::setAdvancedColor(const QByteArray &mainShader, const QByteArray
     d->colorMain = mainShader;
     d->colorScaled = scaledShader;
     d->deband = deband;
-    d->colorBypass = bypass;
+    d->wanted.colorBypass = bypass;
+    d->colorBypass = bypass || d->plain;
     if (d->mpv.isInitialized())
         d->updateVideoSubOptions();
 }
 
+auto PlayEngine::setEnhancementsDisabled(bool disabled) -> void
+{
+    if (!_Change(d->plain, disabled))
+        return;
+    const auto wanted = d->wanted;
+    setFrameGeneration(wanted.frameGen);
+    setUpscaler(wanted.upscaler);
+    setRenderScale(wanted.renderScale);
+    setAudioEqualizerEnabled(wanted.equalizer);
+    d->colorBypass = wanted.colorBypass || disabled;
+    if (!d->mpv.isInitialized())
+        return;
+    d->updateVideoSubOptions(); // colors and motion smoothing
+    if (d->params.audio_volume_normalizer())
+        d->mpv.tellAsync("af", "set"_b, d->af(&d->params));
+}
+
 auto PlayEngine::setFrameGeneration(int mode) -> void
 {
-    if (_Change(d->frameGen, qBound(0, mode, 4))) {
+    d->wanted.frameGen = qBound(0, mode, 4);
+    if (_Change(d->frameGen, d->plain ? 0 : d->wanted.frameGen)) {
         d->mpv.clearFilterError();
         d->updateFrameGen();
         d->applyHwdec();
@@ -1482,7 +1504,8 @@ auto PlayEngine::setAudioEqualizerAutoGain(bool on) -> void
 
 auto PlayEngine::setAudioEqualizerEnabled(bool on) -> void
 {
-    d->ac->setEqualizerEnabled(on);
+    d->wanted.equalizer = on;
+    d->ac->setEqualizerEnabled(on && !d->plain);
 }
 
 auto PlayEngine::setAudioEqualizer(const AudioEqualizer &eq) -> void
