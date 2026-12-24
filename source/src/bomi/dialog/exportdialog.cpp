@@ -410,12 +410,29 @@ struct ExportDialog::Data {
         clock.start();
         exporter->start();
     }
+    auto engineText(const QJsonObject &json) const -> QString
+    {
+        // name: v4.25_lite-768x1280-full
+        const auto name = json[u"name"_q].toString().split('-'_q);
+        const int step = json[u"step"_q].toInt(), elapsed = json[u"elapsed"_q].toInt();
+        const QString what = step < 0 ? tr("Bomi is already preparing this in the background, waiting for it")
+                           : step < 2 ? tr("Step 1 of 3: loading the model")
+                           : step < 3 ? tr("Step 2 of 3: finding the fastest way to run it on your graphics card. This is the longest step.")
+                                      : tr("Step 3 of 3: checking and saving");
+        const QString time = QString::number(elapsed / 60) % ':'_q % QString::number(elapsed % 60).rightJustified(2, '0'_q);
+        return tr("Preparing TensorRT: RIFE %1 at %2").arg(name.value(0).replace('_'_q, ' '_q), name.value(1)) % "\n\n"_a % what
+                % '\n'_q % tr("Running for %1. It usually takes from half a minute to a few minutes.").arg(time) % "\n\n"_a
+                % tr("Only needed once for each model and video size. If you cancel, it starts again next time.\n"
+                     "To export without waiting, cancel and choose the Vulkan backend.");
+    }
     auto progress(const QJsonObject &json) -> void
     {
         if (json.contains(u"stage"_q)) {
             const bool engine = json[u"stage"_q].toString() == "engine"_a;
-            detail->setText(engine ? tr("Preparing TensorRT for this video size. This takes a few minutes, but only once.")
-                                   : tr("Starting..."));
+            pause->setVisible(!engine); // TensorRT can't be paused
+            if (canceled)
+                return;
+            detail->setText(engine ? engineText(json) : tr("Starting..."));
             clock.start();
             pausedMs = 0;
         } else if (json.contains(u"error"_q))

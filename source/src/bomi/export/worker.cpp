@@ -83,13 +83,22 @@ auto buildEngine(const ExportJob &job, const std::function<bool()> &isCanceled) 
 {
     if (job.engineMarker.isEmpty() || QFileInfo::exists(job.engineMarker))
         return QString();
-    send({ { u"stage"_q, u"engine"_q } });
     const QFileInfo marker(job.engineMarker);
     QDir().mkpath(marker.absolutePath());
     const QString key = marker.completeBaseName(), dir = marker.absolutePath();
+    QElapsedTimer total, last;
+    total.start();
+    const auto report = [&] (int step) { // once a second
+        if (last.isValid() && last.elapsed() < 1000)
+            return;
+        last.start();
+        send({ { u"stage"_q, u"engine"_q }, { u"step"_q, step }, { u"name"_q, key }, { u"elapsed"_q, total.elapsed() / 1000.0 } });
+    };
+    report(0);
     QLockFile lock(dir % '/'_q % key % ".lock"_a);
     lock.setStaleLockTime(0);
     while (!lock.tryLock(500)) { // the player is building the same one
+        report(-1);
         if (isCanceled())
             return u"canceled"_q;
     }
@@ -111,6 +120,13 @@ auto buildEngine(const ExportJob &job, const std::function<bool()> &isCanceled) 
 #endif
     proc.start();
     while (!proc.waitForFinished(300) && proc.state() != QProcess::NotRunning) {
+        // TensorRT has no percentage, but its log tells the step
+        if (last.elapsed() >= 1000) {
+            QFile file(log);
+            const auto text = file.open(QFile::ReadOnly) ? file.readAll() : QByteArray();
+            report(text.contains("Engine generation completed") || text.contains("Engine built in") ? 3
+                   : text.contains("Finished parsing network model") ? 2 : 1);
+        }
         if (isCanceled()) {
             proc.kill();
             proc.waitForFinished(5000);
