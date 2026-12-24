@@ -4,7 +4,9 @@
 set -e
 qt=/ucrt64/qt5-static/share/qt5/qml
 mkdir -p "$OUT/tools"
-if ! cp -f "$WORK/build/bomi.exe" "$OUT/bomi.exe" || ! rm -f "$OUT/bomi-console.exe"; then
+# without symbols. Not stripped in place: a virus scanner may still have the new file open
+strip --strip-all -o "$BUILD/bomi.exe" "$WORK/build/bomi.exe"
+if ! cp -f "$BUILD/bomi.exe" "$OUT/bomi.exe" || ! rm -f "$OUT/bomi-console.exe"; then
   echo "!!! Bomi is still running. Close it and start BUILD.bat again."; exit 1
 fi
 rm -rf "$OUT"/{shaders,QtQuick,QtQuick.2,skins,imports,translations}
@@ -19,8 +21,7 @@ find "$OUT/QtQuick" "$OUT/QtQuick.2" \( -name '*.a' -o -name '*.prl' \) -delete
 # unpacks the optional downloads
 cp -f "$DEPS/7zip/x64/7za.exe" "$OUT/tools/"
 cp -f "$DEPS/7zip/License.txt" "$OUT/tools/7-Zip-License.txt"
-# bomi.exe without symbols. build/bomi-console.exe keeps them for gdb and shows log output; only DEBUG.bat uses it
-strip --strip-all "$OUT/bomi.exe"
+# keeps the symbols for gdb and shows log output; only DEBUG.bat uses it
 cp -f "$WORK/build/bomi.exe" "$BUILD/bomi-console.exe"
 python - "$(cygpath -m "$BUILD/bomi-console.exe")" <<'EOF'
 import struct, sys

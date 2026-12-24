@@ -542,6 +542,7 @@ struct Addons::Data {
             run([=] (Job &job) { return downloadAndInstall(job, id, to); }, [=] (const QString &error, bool canceled) {
                 current = -1;
                 status[id] = Status();
+                QDir().rmdir(to % DownloadName); // only works when nothing unfinished is left in it
                 if (!canceled && !error.isEmpty()) {
                     _Error("%%: %%", name(id), error);
                     status[id].state = Failed;
@@ -804,6 +805,7 @@ auto Addons::discard(Id id) -> void
     d->status[id] = Status();
     d->moveError.clear();
     QDir(downloadDir(d->folder, id)).removeRecursively();
+    QDir().rmdir(d->folder % DownloadName);
     emit changed();
 }
 
