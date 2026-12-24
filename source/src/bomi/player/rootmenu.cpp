@@ -581,8 +581,7 @@ RootMenu::RootMenu()
             d->stepPair();
         });
         d->menuStepReset(u"amp"_q, QT_TR_NOOP("Amp"));
-        d->action(u"equalizer"_q, QT_TR_NOOP("Equalizer"));
-        d->action(u"equalizer-on"_q, QT_TR_NOOP("Equalizer On"), true);
+        d->action(u"equalizer"_q, QT_TR_NOOP("Equalizer"), true); // checked: not bypassed
         d->enumMenuCheckable<ChannelLayout>(true);
 
         d->separator();

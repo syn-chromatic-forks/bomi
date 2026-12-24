@@ -177,19 +177,34 @@ s_7zip() {
 }
 
 s_bomi() {
+  c=src/bomi/configure.pro; prep="$WORK/.prepare"   # .prepare: makefiles and translations have to be made (20 s)
+  mkdir -p "$WORK"; cd "$WORK"
   # rsync keeps the file dates, so make only recompiles what changed
-  mkdir -p "$WORK"; rsync -a "$ROOT/source/" "$WORK/"; cd "$WORK"
+  changed=$(rsync -ai "$ROOT/source/" "$WORK/" | grep '^>f' || true)
+  if [ ! -f src/bomi/Makefile.Release ] || grep -qvE '\.(cpp|qml|glsl)$' <<< "${changed:-none.cpp}"; then touch "$prep"; fi
+  if [ -f build/bomi.exe ]; then
+    if [ /var/lib/pacman/local -nt build/bomi.exe ]; then   # MSYS2 was updated, maybe the compiler too
+      touch "$prep"; rm -rf build/bomi.exe src/bomi/release/stdafx.hpp.gch
+    elif [ -n "$(find "$DEPS/lib" -name '*.a' -newer build/bomi.exe)" ]; then
+      rm -f build/bomi.exe   # make doesn't know about the libraries
+    fi
+  fi
   export PKG_CONFIG_PATH="$DEPS/lib/pkgconfig:$PKG_CONFIG_PATH"
   # configure only when something it depends on changed: it rewrites configure.hpp, which recompiles a lot
-  c=src/bomi/configure.pro
   if [ ! -f $c ] || [ ! -f Makefile ] || [ -n "$(find configure Makefile.in $c.in "$DEPS/lib/pkgconfig" -newer $c)" ]; then
+    touch "$prep"
     ./configure --release
     rm -rf src/bomi/release/stdafx.hpp.gch
   fi
-  rm -f build/bomi.exe   # always relink; a failed compile must not leave the old exe behind
   # GCC sometimes rejects its own precompiled header; then build that again and continue
-  make bomi || { grep -q 'PCH files were found, but' "$BUILD/logs/build.log" && rm -rf src/bomi/release/stdafx.hpp.gch && make bomi; }
+  compile || { grep -q 'PCH files were found, but' "$BUILD/logs/build.log" && rm -rf src/bomi/release/stdafx.hpp.gch && compile; }
   test -f build/bomi.exe
+}
+compile() {
+  if [ ! -f "$prep" ]; then make -C src/bomi -j$(nproc) release; return; fi
+  make bomi; local result=$?
+  if [ src/bomi/Makefile.Release -nt "$prep" ]; then rm -f "$prep"; fi   # prepared, even if the code has an error
+  return $result
 }
 
 s_package() { bash scripts/package.sh; }

@@ -4,6 +4,7 @@
 - `scripts/build.sh` builds the dependencies once (a stamp per stage in `build/stamps`), then Bomi every time.
   Changing a stage: also change its name at the bottom of the file, so it runs again.
 - Nothing is built in `source`. It is copied to `build/work` (only changed files) and compiled there.
+- Makefiles and translations are only made again when something else than `.cpp`, `.qml` or `.glsl` files changed.
 - The dependencies' `.pc` files hold absolute paths. `relocate_deps` rewrites them when the repo or MSYS2 moved.
 - `scripts/patches/mpv-d3d11-standalone.patch` gives mpv's `vf_d3d11vpp` its own D3D11 device on the NVIDIA GPU, because
   an OpenGL renderer has none. Remove it (block in `s_libmpv` + file) if Bomi ever gets a Direct3D renderer.

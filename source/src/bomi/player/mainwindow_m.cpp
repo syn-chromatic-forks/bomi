@@ -702,21 +702,19 @@ auto MainWindow::Data::plugMenu() -> void
         if (!eq) {
             eq = dialog<AudioEqualizerDialog>(eqState);
         }
+        // the check mark shows the switch in the window; clicking the item only opens the window
+        menu(u"audio"_q)[u"equalizer"_q]->setChecked(eqState->isEnabled());
         eq->show();
     });
     eqState = new EqualizerState(p);
     connect(eqState, &EqualizerState::gainsChanged, p, [=] () { e.setAudioEqualizer(eqState->current()); });
     // another file, when Preferences > Playback remembers the equalizer per file
     connect(e.params(), &MrlState::audio_equalizer_changed, eqState, &EqualizerState::sync);
-    auto eqOn = audio[u"equalizer-on"_q];
-    eqOn->setChecked(eqState->isEnabled());
     e.setAudioEqualizerEnabled(eqState->isEnabled());
-    connect(eqOn, &QAction::triggered, p, [=] (bool on) {
-        eqState->setEnabled(on);
-        showMessage(tr("Audio Equalizer"), on);
-    });
+    auto eqAction = audio[u"equalizer"_q];
+    eqAction->setChecked(eqState->isEnabled());
     connect(eqState, &EqualizerState::enabledChanged, p, [=] (bool on) {
-        eqOn->setChecked(on);
+        eqAction->setChecked(on);
         e.setAudioEqualizerEnabled(on);
     });
     PLUG_STEP(audio(u"sync"_q).g(), audio_sync, setAudioSync);
