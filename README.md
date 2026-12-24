@@ -231,7 +231,7 @@ If MSYS2 is somewhere unusual, set the environment variable `MSYS2_ROOT` to its 
 | `bomi-build` | The finished player with your settings and downloads. Made by the build, not in git |
 | `build` | Everything else that is built or downloaded. Not in git, safe to delete |
 
-mpv is the official release with three small changes: a patch for RTX Video, a patch for exporting, and a build fix.
+mpv is the official release with a few small changes: patches for RTX Video, HDR and exporting, and a build fix.
 
 </details>
 

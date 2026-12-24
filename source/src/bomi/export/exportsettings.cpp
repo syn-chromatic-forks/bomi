@@ -152,7 +152,12 @@ auto ExportOptions::make(const ExportSettings &s, const Encoder::Input &source, 
         const double scale = qBound(1.0, qRound(2.0 * out / qMax(1, source.coded.height())) / 2.0, 4.0);
         if (rife)
             filters << "format=fmt=d3d11:convert=yes";
-        filters << "d3d11vpp=scaling-mode=nvidia:format=bgra:scale=" + QByteArray::number(scale, 'f', 2);
+        auto filter = "d3d11vpp=scaling-mode=nvidia:format=bgra:scale=" + QByteArray::number(scale, 'f', 2);
+        if (s.crop > 0) { // video-crop is in pixels, but of the scaled picture
+            filter += ":crop-aspect=" + QByteArray::number(s.crop, 'f', 6);
+            o["video-crop"] = QByteArray();
+        }
+        filters << filter;
     }
     o["vf"] = filters.join(',');
     o["hwdec"] = rtx ? (rife ? "nvdec-copy,d3d11va-copy" : "d3d11va,d3d11va-copy")

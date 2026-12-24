@@ -8,6 +8,13 @@
 - The dependencies' `.pc` files hold absolute paths. `relocate_deps` rewrites them when the repo or MSYS2 moved.
 - `scripts/patches/mpv-d3d11-standalone.patch` gives mpv's `vf_d3d11vpp` its own D3D11 device on the NVIDIA GPU, because
   an OpenGL renderer has none. Remove it (block in `s_libmpv` + file) if Bomi ever gets a Direct3D renderer.
+- That device needs `SetMultithreadProtected`: decoder threads and the filter share it, else it gets lost (`887a0005`).
+- `mpv-hdr-rtx.patch`: with RTX Video, HDR stays in its own 10-bit format, whatever `format=` says. With `format=bgra` the
+  device gets lost (`887a0005`) on an iPhone's 1080p60 HLG video, also with the thread protection. A test with a still
+  picture and no decoder did not show it. It is also enlarged at least 1.5x: at 1x the driver only copies 10-bit video, without RTX.
+- The same patch turns sideways videos (phones) in a step of their own before RTX Video, so that the driver's logo is
+  upright in the top right corner. Costs 0.4 ms at 1080p. Turning and scaling in one step took 14 ms instead of 9, and
+  RTX Video changed the picture much less. `crop-aspect` is for exports: `video-crop` counts in scaled pixels.
 - mpv 0.42 forgets `d3d11_helpers.c` when only `d3d-hwaccel` is on; `s_libmpv` adds it to `meson.build`.
 - GCC 15+: keep `-fzero-init-padding-bits=all` (unions initialised with `{0}`).
 - `vapoursynth.pc` must not use a `prefix` variable: pkgconf on Windows replaces it.
@@ -80,6 +87,7 @@
 ## Known limits
 - RTX Video's output goes through RAM, because the renderer is OpenGL. Needs a Direct3D renderer (Qt 6).
 - RIFE reloads on every seek (mpv's filter restarts the script).
+- No HDR output: HDR is always shown (and exported) as SDR. Also needs a Direct3D renderer.
 - NV12 output for RTX Video: not confirmed that NVIDIA's super resolution still runs.
 - Opening takes 2.5 to 4 s; 1.3 to 2 s of that is the graphics driver loading.
 - No audio visualizer, no DVD menus, snapshots always include subtitles.

@@ -124,10 +124,12 @@ if add not in s:
 PYEOF
   # bomi mpv patch (REMOVABLE for a D3D11/Qt 6 renderer: delete this block + the patch file, bump the stage):
   # standalone D3D11 device on the NVIDIA GPU for vf_d3d11vpp (RTX Video Super Resolution)
-  git checkout -- video/hwdec.c video/mp_image_pool.c video/out/vo_libmpv.c
+  git checkout -- video/hwdec.c video/mp_image_pool.c video/out/vo_libmpv.c video/filter/vf_d3d11vpp.c video/out/gpu/video.c
   patch -p1 < "$ROOT/scripts/patches/mpv-d3d11-standalone.patch"
   # for exporting (source/src/bomi/export): don't skip slow frames, and tell the time of each frame
   patch -p1 < "$ROOT/scripts/patches/mpv-offline-render.patch"
+  # RTX Video: HDR in 10 bit, else NVIDIA's driver gets lost (and no assertion then); sideways videos are turned first
+  patch -p1 < "$ROOT/scripts/patches/mpv-hdr-rtx.patch"
   grep -q 'add_standalone_d3d11' video/hwdec.c
   meson setup build --prefix=$DEPS --buildtype=release --default-library=static --prefer-static \
     -Dlibmpv=true -Dcplayer=false -Dlua=disabled -Djavascript=disabled -Dcplugins=disabled \
@@ -222,7 +224,7 @@ stage chardet s_chardet
 stage ffmpeg7-r4 s_ffmpeg7
 stage libplacebo-$PLVER s_libplacebo
 stage vapoursynth-sdk-r1 s_vapoursynth
-stage libmpv-$MPVVER-r8 s_libmpv
+stage libmpv-$MPVVER-r17 s_libmpv
 stage shaders-r1 s_shaders
 stage 7zip-r1 s_7zip
 [ "$1" = deps ] && { echo; echo "=== DEPENDENCIES READY $(date) ==="; exit 0; }

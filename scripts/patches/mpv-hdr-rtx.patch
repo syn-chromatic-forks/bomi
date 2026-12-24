@@ -1,0 +1,395 @@
+--- a/video/filter/vf_d3d11vpp.c
++++ b/video/filter/vf_d3d11vpp.c
+@@ -92,6 +92,7 @@
+     int field_parity;
+     int format;
+     bool nvidia_true_hdr;
++    float crop_aspect; // bomi
+ };
+ 
+ struct priv {
+@@ -115,6 +116,14 @@
+     AVBufferRef *av_device_ref;
+     AVBufferRef *hw_pool;
+ 
++    // bomi: turns sideways videos (from phones) before RTX Video. That costs little, and the driver's
++    // status logo is upright. Turning in the same step is slower and RTX Video does much less.
++    int turn; // 0-3, clockwise
++    AVBufferRef *turn_pool;
++    ID3D11VideoProcessor *turn_proc;
++    ID3D11VideoProcessorEnumerator *turn_enum;
++    UINT turn_w, turn_h;
++
+     struct mp_refqueue *queue;
+ 
+     UINT num_past_views;
+@@ -132,6 +141,19 @@
+     p->output_seq = 0;
+ }
+ 
++static void destroy_turn_proc(struct mp_filter *vf)
++{
++    struct priv *p = vf->priv;
++
++    if (p->turn_proc)
++        ID3D11VideoProcessor_Release(p->turn_proc);
++    p->turn_proc = NULL;
++
++    if (p->turn_enum)
++        ID3D11VideoProcessorEnumerator_Release(p->turn_enum);
++    p->turn_enum = NULL;
++}
++
+ static void destroy_video_proc(struct mp_filter *vf)
+ {
+     struct priv *p = vf->priv;
+@@ -376,6 +398,11 @@
+         }
+     }
+ 
++    if (p->turn) { // the other frames in the queue are not turned; only deinterlacing needs them
++        p->num_past_views = 0;
++        p->num_future_views = 0;
++    }
++
+     mp_refqueue_set_refs(p->queue, p->num_past_views, p->num_future_views);
+ 
+     // Note: libavcodec does not support cropping left/top with hwaccel.
+@@ -472,13 +499,14 @@
+     return -1;
+ }
+ 
+-static struct mp_image *alloc_out(struct mp_filter *vf)
++static struct mp_image *alloc_frame(struct mp_filter *vf, AVBufferRef **pool,
++                                    const struct mp_image_params *params)
+ {
+     struct priv *p = vf->priv;
+ 
+-    if (!mp_update_av_hw_frames_pool(&p->hw_pool, p->av_device_ref,
+-                                     IMGFMT_D3D11, p->out_params.hw_subfmt,
+-                                     p->out_params.w, p->out_params.h, false))
++    if (!mp_update_av_hw_frames_pool(pool, p->av_device_ref,
++                                     IMGFMT_D3D11, params->hw_subfmt,
++                                     params->w, params->h, false))
+     {
+         MP_ERR(vf, "Failed to create hw pool\n");
+         return NULL;
+@@ -486,7 +514,7 @@
+ 
+     AVFrame *av_frame = av_frame_alloc();
+     MP_HANDLE_OOM(av_frame);
+-    if (av_hwframe_get_buffer(p->hw_pool, av_frame, 0) < 0) {
++    if (av_hwframe_get_buffer(*pool, av_frame, 0) < 0) {
+         MP_ERR(vf, "Failed to allocate frame from hw pool\n");
+         av_frame_free(&av_frame);
+         return NULL;
+@@ -503,6 +531,7 @@
+ }
+ 
+ static ID3D11VideoProcessorInputView *create_input_view(struct mp_filter *vf,
++                                                        ID3D11VideoProcessorEnumerator *vp_enum,
+                                                         struct mp_image *img)
+ {
+     struct priv *p = vf->priv;
+@@ -516,12 +545,103 @@
+     ID3D11VideoProcessorInputView *view = NULL;
+     HRESULT hr = ID3D11VideoDevice_CreateVideoProcessorInputView(
+         p->video_dev, (ID3D11Resource *)img->planes[0],
+-        p->vp_enum, &desc, &view);
++        vp_enum, &desc, &view);
+     if (FAILED(hr))
+         MP_WARN(vf, "Could not create ID3D11VideoProcessorInputView\n");
+     return view;
+ }
+ 
++static bool create_turn_proc(struct mp_filter *vf, UINT w, UINT h)
++{
++    struct priv *p = vf->priv;
++
++    destroy_turn_proc(vf);
++    p->turn_w = w;
++    p->turn_h = h;
++
++    // p->params is the turned video
++    bool side = p->turn & 1;
++    RECT src_rc = {
++        .right = side ? p->params.h : p->params.w,
++        .bottom = side ? p->params.w : p->params.h,
++    };
++    D3D11_VIDEO_PROCESSOR_CONTENT_DESC vpdesc = {
++        .InputFrameFormat = D3D11_VIDEO_FRAME_FORMAT_PROGRESSIVE,
++        .InputWidth = w,
++        .InputHeight = h,
++        .OutputWidth = p->params.w,
++        .OutputHeight = p->params.h,
++    };
++    D3D11_VIDEO_PROCESSOR_CAPS caps;
++    if (FAILED(ID3D11VideoDevice_CreateVideoProcessorEnumerator(p->video_dev, &vpdesc, &p->turn_enum)) ||
++        FAILED(ID3D11VideoProcessorEnumerator_GetVideoProcessorCaps(p->turn_enum, &caps)) ||
++        !(caps.FeatureCaps & D3D11_VIDEO_PROCESSOR_FEATURE_CAPS_ROTATION) ||
++        FAILED(ID3D11VideoDevice_CreateVideoProcessor(p->video_dev, p->turn_enum, 0, &p->turn_proc)))
++    {
++        MP_ERR(vf, "Failed to create the video processor for turning.\n");
++        destroy_turn_proc(vf);
++        return false;
++    }
++    ID3D11VideoContext_VideoProcessorSetStreamSourceRect(p->video_ctx, p->turn_proc, 0, TRUE, &src_rc);
++    ID3D11VideoContext_VideoProcessorSetStreamAutoProcessingMode(p->video_ctx, p->turn_proc, 0, FALSE);
++    ID3D11VideoContext_VideoProcessorSetStreamRotation(p->video_ctx, p->turn_proc, 0, TRUE,
++        (D3D11_VIDEO_PROCESSOR_ROTATION)p->turn);
++
++    ID3D11VideoContext1 *video_ctx1;
++    if (SUCCEEDED(ID3D11VideoContext_QueryInterface(p->video_ctx, &IID_ID3D11VideoContext1,
++                                                    (void **)&video_ctx1)))
++    {
++        // the same on both sides, so that nothing gets converted
++        DXGI_COLOR_SPACE_TYPE csp = mp_params_to_dxgi_colorspace(vf->log, &p->params);
++        ID3D11VideoContext1_VideoProcessorSetStreamColorSpace1(video_ctx1, p->turn_proc, 0, csp);
++        ID3D11VideoContext1_VideoProcessorSetOutputColorSpace1(video_ctx1, p->turn_proc, csp);
++        SAFE_RELEASE(video_ctx1);
++    }
++    return true;
++}
++
++static struct mp_image *turn_frame(struct mp_filter *vf, struct mp_image *in)
++{
++    struct priv *p = vf->priv;
++    ID3D11VideoProcessorInputView *in_view = NULL;
++    ID3D11VideoProcessorOutputView *out_view = NULL;
++    bool ok = false;
++
++    D3D11_TEXTURE2D_DESC desc;
++    ID3D11Texture2D_GetDesc((ID3D11Texture2D *)in->planes[0], &desc);
++    if ((!p->turn_proc || p->turn_w != desc.Width || p->turn_h != desc.Height) &&
++        !create_turn_proc(vf, desc.Width, desc.Height))
++        return NULL;
++
++    struct mp_image *out = alloc_frame(vf, &p->turn_pool, &p->params);
++    if (!out)
++        return NULL;
++
++    in_view = create_input_view(vf, p->turn_enum, in);
++    if (!in_view)
++        goto cleanup;
++    D3D11_VIDEO_PROCESSOR_OUTPUT_VIEW_DESC outdesc = {
++        .ViewDimension = D3D11_VPOV_DIMENSION_TEXTURE2D,
++    };
++    if (FAILED(ID3D11VideoDevice_CreateVideoProcessorOutputView(p->video_dev,
++                                                                (ID3D11Resource *)out->planes[0],
++                                                                p->turn_enum, &outdesc, &out_view)))
++        goto cleanup;
++    D3D11_VIDEO_PROCESSOR_STREAM stream = {
++        .Enable = TRUE,
++        .pInputSurface = in_view,
++    };
++    ok = SUCCEEDED(ID3D11VideoContext_VideoProcessorBlt(p->video_ctx, p->turn_proc, out_view, 0, 1, &stream));
++cleanup:
++    SAFE_RELEASE(in_view);
++    SAFE_RELEASE(out_view);
++    if (!ok) {
++        MP_ERR(vf, "Turning the video failed.\n");
++        TA_FREEP(&out);
++    }
++    return out;
++}
++
+ static struct mp_image *render(struct mp_filter *vf)
+ {
+     struct priv *p = vf->priv;
+@@ -529,7 +649,7 @@
+     HRESULT hr;
+     ID3D11VideoProcessorInputView *in_view = NULL;
+     ID3D11VideoProcessorOutputView *out_view = NULL;
+-    struct mp_image *in = NULL, *out = NULL;
++    struct mp_image *in = NULL, *out = NULL, *turned = NULL;
+ 
+     UINT num_past = 0;
+     UINT num_future = 0;
+@@ -537,7 +657,12 @@
+     in = mp_refqueue_get(p->queue, 0);
+     if (!in)
+         goto cleanup;
+-    ID3D11Texture2D *d3d_tex = (void *)in->planes[0];
++    if (p->turn) {
++        turned = turn_frame(vf, in);
++        if (!turned)
++            goto cleanup;
++    }
++    ID3D11Texture2D *d3d_tex = (void *)(turned ? turned : in)->planes[0];
+ 
+     D3D11_VIDEO_FRAME_FORMAT d3d_frame_format;
+     if (!mp_refqueue_should_deint(p->queue)) {
+@@ -561,7 +686,7 @@
+             goto cleanup;
+     }
+ 
+-    out = alloc_out(vf);
++    out = alloc_frame(vf, &p->hw_pool, &p->out_params);
+     if (!out) {
+         MP_WARN(vf, "failed to allocate frame\n");
+         goto cleanup;
+@@ -577,20 +702,20 @@
+                                                           p->video_proc,
+                                                           0, d3d_frame_format);
+ 
+-    in_view = create_input_view(vf, in);
++    in_view = create_input_view(vf, p->vp_enum, turned ? turned : in);
+     if (!in_view)
+         goto cleanup;
+ 
+     for (int i = p->num_past_views; i > 0; i--) {
+         ID3D11VideoProcessorInputView *v =
+-            create_input_view(vf, mp_refqueue_get(p->queue, -i));
++            create_input_view(vf, p->vp_enum, mp_refqueue_get(p->queue, -i));
+         if (v)
+             p->past_views[num_past++] = v;
+     }
+ 
+     for (int i = 1; i <= p->num_future_views; i++) {
+         ID3D11VideoProcessorInputView *v =
+-            create_input_view(vf, mp_refqueue_get(p->queue, i));
++            create_input_view(vf, p->vp_enum, mp_refqueue_get(p->queue, i));
+         if (v)
+             p->future_views[num_future++] = v;
+     }
+@@ -636,9 +761,42 @@
+         SAFE_RELEASE(p->future_views[i]);
+     if (res < 0)
+         TA_FREEP(&out);
++    talloc_free(turned);
+     return out;
+ }
+ 
++// bomi: from here on the video is upright, for the renderer too
++static void turn_params(struct mp_image_params *m)
++{
++    if (m->rotate % 180) {
++        MPSWAP(int, m->w, m->h);
++        MPSWAP(int, m->p_w, m->p_h);
++    }
++    mp_rect_rotate(&m->crop, m->w, m->h, m->rotate);
++    m->rotate = 0;
++}
++
++// bomi: cuts to an aspect ratio, for exporting. --video-crop is in pixels of the scaled picture.
++static void crop_params(struct mp_image_params *m, double aspect)
++{
++    if (m->rotate % 180)
++        aspect = 1 / aspect;
++    if (!mp_image_crop_valid(m))
++        m->crop = (struct mp_rect){0, 0, m->w, m->h};
++    int w = mp_rect_w(m->crop), h = mp_rect_h(m->crop);
++    double par = m->p_w > 0 && m->p_h > 0 ? m->p_w / (double)m->p_h : 1;
++    int cw = w, ch = h;
++    if (w * par / h > aspect) {
++        cw = MPCLAMP((int)lrint(h * aspect / par) & ~1, 2, w);
++    } else {
++        ch = MPCLAMP((int)lrint(w * par / aspect) & ~1, 2, h);
++    }
++    m->crop.x0 += (w - cw) / 2;
++    m->crop.y0 += (h - ch) / 2;
++    m->crop.x1 = m->crop.x0 + cw;
++    m->crop.y1 = m->crop.y0 + ch;
++}
++
+ static void vf_d3d11vpp_process(struct mp_filter *vf)
+ {
+     struct priv *p = vf->priv;
+@@ -647,20 +805,41 @@
+     if (in_fmt) {
+         av_buffer_unref(&p->hw_pool);
+ 
++        av_buffer_unref(&p->turn_pool);
++
+         destroy_video_proc(vf);
++        destroy_turn_proc(vf);
+ 
+         p->params = in_fmt->params;
++        p->turn = 0;
++        if (p->opts->scaling_mode == SCALING_NVIDIA_RTX && !p->opts->deint_enabled &&
++            p->params.rotate % 90 == 0 && p->params.w % 2 == 0 && p->params.h % 2 == 0)
++        {
++            p->turn = p->params.rotate / 90 % 4;
++            if (p->turn)
++                turn_params(&p->params);
++        }
++        if (p->opts->crop_aspect > 0)
++            crop_params(&p->params, p->opts->crop_aspect);
+         p->out_params = p->params;
+-        p->out_params.w = (int)(p->opts->scale * p->params.w);
++        // bomi: the driver only copies 10 bit video when the size stays the same, without RTX Video.
++        // Let it enlarge HDR, the renderer makes it smaller again.
++        float scale = p->opts->scale;
++        if (p->opts->scaling_mode == SCALING_NVIDIA_RTX && pl_color_space_is_hdr(&p->params.color))
++            scale = MPMAX(scale, 1.5f);
++        p->out_params.w = (int)(scale * p->params.w);
+         p->out_params.w += p->out_params.w % 2 != 0;
+-        p->out_params.h = (int)(p->opts->scale * p->params.h);
++        p->out_params.h = (int)(scale * p->params.h);
+         p->out_params.h += p->out_params.h % 2 != 0;
+-        p->out_params.crop.x0 = lrintf(p->opts->scale * p->out_params.crop.x0);
+-        p->out_params.crop.x1 = lrintf(p->opts->scale * p->out_params.crop.x1);
+-        p->out_params.crop.y0 = lrintf(p->opts->scale * p->out_params.crop.y0);
+-        p->out_params.crop.y1 = lrintf(p->opts->scale * p->out_params.crop.y1);
+-
+-        if (p->opts->format)
++        p->out_params.crop.x0 = lrintf(scale * p->out_params.crop.x0);
++        p->out_params.crop.x1 = lrintf(scale * p->out_params.crop.x1);
++        p->out_params.crop.y0 = lrintf(scale * p->out_params.crop.y0);
++        p->out_params.crop.y1 = lrintf(scale * p->out_params.crop.y1);
++
++        // bomi: HDR with RTX Video keeps its own format: the 8 bit formats bomi asks for have too few
++        // colors for it, and an RGB format would make the driver convert the colors
++        if (p->opts->format && !(p->opts->scaling_mode == SCALING_NVIDIA_RTX &&
++                                 pl_color_space_is_hdr(&p->params.color)))
+             p->out_params.hw_subfmt = p->opts->format;
+ 
+         if (p->opts->nvidia_true_hdr && pl_color_space_is_hdr(&p->params.color)) {
+@@ -668,7 +847,9 @@
+                         "already HDR, not used.\n");
+         }
+ 
+-        p->require_filtering = !mp_image_params_static_equal(&p->params, &p->out_params) ||
++        // bomi: RTX Video also improves the picture without scaling it
++        p->require_filtering = p->opts->scaling_mode == SCALING_NVIDIA_RTX ||
++                               !mp_image_params_static_equal(&p->params, &p->out_params) ||
+                                want_nvidia_true_hdr(vf);
+     }
+ 
+@@ -693,10 +874,12 @@
+     struct priv *p = vf->priv;
+ 
+     destroy_video_proc(vf);
++    destroy_turn_proc(vf);
+ 
+     flush_frames(vf);
+     talloc_free(p->queue);
+     av_buffer_unref(&p->hw_pool);
++    av_buffer_unref(&p->turn_pool);
+     av_buffer_unref(&p->av_device_ref);
+ 
+     if (p->video_ctx)
+@@ -808,6 +991,7 @@
+     {"format", OPT_IMAGEFORMAT(format)},
+     {"deint", OPT_BOOL(deint_enabled)},
+     {"scale", OPT_FLOAT(scale)},
++    {"crop-aspect", OPT_FLOAT(crop_aspect), M_RANGE(0.0, 100.0)}, // bomi
+     {"scaling-mode", OPT_CHOICE(scaling_mode,
+         {"standard", SCALING_BASIC},
+         {"intel", SCALING_INTEL_VSR},
+--- a/video/out/gpu/video.c
++++ b/video/out/gpu/video.c
+@@ -3898,7 +3898,12 @@
+     }
+ 
+     // Software decoding
+-    mp_assert(mpi->num_planes == p->plane_count);
++    // bomi: a hardware frame that could not be copied to RAM gets here when the graphics driver was
++    // reset. Show no picture instead of ending the program.
++    if (mpi->num_planes != p->plane_count) {
++        MP_ERR(p, "Unexpected frame format, the graphics driver may have been reset.\n");
++        goto error;
++    }
+ 
+     timer_pool_start(p->upload_timer);
+ 

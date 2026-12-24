@@ -32,7 +32,7 @@
      mp_assert(!devs->num_hwctxs); // must have been hwdec_devices_remove()ed
      mp_assert(!devs->load_api); // must have been unset
      mp_mutex_destroy(&devs->lock);
-@@ -94,11 +107,76 @@
+@@ -94,11 +107,88 @@
      devs->load_api_ctx = load_api_ctx;
  }
  
@@ -40,6 +40,7 @@
 +// bomi: standalone D3D11 device for VOs without D3D11 interop (bomi renders with OpenGL),
 +// so vf_d3d11vpp (RTX Video Super Resolution) and d3d11va decoding still get a device.
 +// Prefers the NVIDIA GPU. Frames are downloaded to RAM before the VO by mpv's autoconvert.
++#include <d3d10.h>
 +#include <dxgi.h>
 +#include "video/d3d.h"
 +#include "video/mp_image.h"
@@ -79,6 +80,17 @@
 +        IDXGIAdapter1_Release(pick);
 +    if (FAILED(hr) || !device)
 +        return;
++    // The decoder's threads and vf_d3d11vpp use this device at the same time. Without the protection
++    // the driver can lose the device (887a0005). mpv does the same for the devices of its own VOs.
++    static const GUID iid_multithread = // ID3D10Multithread
++        {0x9b7e4e00, 0x342c, 0x4106, {0xa1, 0x9f, 0x4f, 0x27, 0x04, 0xf6, 0x89, 0xf0}};
++    ID3D10Multithread *multithread = NULL;
++    if (FAILED(ID3D11Device_QueryInterface(device, &iid_multithread, (void **)&multithread))) {
++        ID3D11Device_Release(device);
++        return;
++    }
++    ID3D10Multithread_SetMultithreadProtected(multithread, TRUE);
++    ID3D10Multithread_Release(multithread);
 +    struct mp_hwdec_ctx *ctx = talloc_ptrtype(NULL, ctx);
 +    *ctx = (struct mp_hwdec_ctx){
 +        .driver_name = "d3d11-standalone",

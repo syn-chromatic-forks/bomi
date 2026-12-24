@@ -676,7 +676,9 @@ auto PlayEngine::Data::updateRtx() -> void
 {
     double scale = 0;
     if (upscaler == 13) {
-        const int src = mpv.isInitialized() ? mpv.get<int>("video-dec-params/h") : 0;
+        const bool ok = mpv.isInitialized();
+        const bool side = ok && mpv.get<int>("video-dec-params/rotate") % 180; // from a phone: shown upright
+        const int src = ok ? mpv.get<int>(side ? "video-dec-params/w" : "video-dec-params/h") : 0;
         const int dst = vr->videoFboSize().height();
         scale = (src > 0 && dst > 0) ? qBound(1.0, qRound(2.0 * dst / src) / 2.0, 4.0) : 2.0;
     }
@@ -1131,6 +1133,7 @@ auto PlayEngine::setRenderScale(double scale) -> void
 {
     d->wanted.renderScale = scale;
     d->vr->setRenderScale(d->plain ? 1.0 : scale);
+    d->updateRtx();
 }
 
 auto PlayEngine::renderStats() const -> RenderStats
