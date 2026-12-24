@@ -236,10 +236,11 @@ Item {
         id: checkableButton
         B.Button {
             size: 26; emphasize: 0.05
-            icon { source: src; width: 22; height: 22 }
+            icon { source: src; width: 22; height: 22; sourceSize: srcSize }
             background.color: ch ? Qt.rgba(1, 1, 1, 0.2) : Qt.rgba(0, 0, 0, 0);
             background.radius: 3
             checked: ch; action: act
+            tooltip: tip.length ? tip : B.App.description(act)
         }
     }
 
@@ -258,15 +259,21 @@ Item {
             spacing: 40
             Loader {
                 sourceComponent: checkableButton
-                readonly property url src: "qrc:/img/tool-repeat.png"
-                readonly property bool ch: B.App.playlist.repetitive
-                readonly property string act: "tool/playlist/repeat"
+                readonly property url src: one ? "qrc:/img/tool-repeat-one.svg" : "qrc:/img/tool-repeat.svg"
+                readonly property var srcSize: Qt.size(22, 22) // vector: drawn at this size
+                readonly property bool one: B.App.playlist.repeatOne
+                readonly property bool ch: one || B.App.playlist.repetitive
+                readonly property string act: "tool/playlist/repeat-cycle"
+                readonly property string tip: one ? qsTr("Repeat: Current Video")
+                        : ch ? qsTr("Repeat: Playlist") : qsTr("Repeat: Off")
             }
             Loader {
                 sourceComponent: checkableButton
                 readonly property url src: "qrc:/img/tool-shuffle.png"
                 readonly property bool ch: B.App.playlist.shuffled
                 readonly property string act: "tool/playlist/shuffle"
+                readonly property var srcSize: undefined
+                readonly property string tip: ""
             }
         }
     }

@@ -864,17 +864,23 @@ auto MainWindow::Data::plugMenu() -> void
             });
         }
     });
-    action = pl[u"repeat"_q];
-    connect(action, &QAction::triggered, p, [=] (bool new_) {
-        const bool old = playlist.repeat();
-        if (new_ != old) {
-            push(new_, old, [=] (bool checked) {
-                playlist.setRepeat(checked);
-                action->setChecked(checked);
-                showMessage(tr("Repeat Playlist"), checked);
-            });
-        }
-    });
+    // 0: off, 1: the playlist, 2: only the current video, whatever the playlist has
+    auto repeatMode = [=] () { return playlist.repeatOne() ? 2 : playlist.repeat() ? 1 : 0; };
+    auto repeatAll = pl[u"repeat"_q], repeatOne = pl[u"repeat-one"_q];
+    auto setRepeatMode = [=] (int new_) {
+        const int old = repeatMode();
+        if (new_ == old)
+            return;
+        push(new_, old, [=] (int mode) {
+            playlist.setRepeat(mode == 1, mode == 2);
+            repeatAll->setChecked(mode == 1);
+            repeatOne->setChecked(mode == 2);
+            showMessage(tr("Repeat"), mode == 2 ? tr("Current Video") : mode == 1 ? tr("Playlist") : tr("Off"));
+        });
+    };
+    connect(repeatAll, &QAction::triggered, p, [=] (bool on) { setRepeatMode(on ? 1 : 0); });
+    connect(repeatOne, &QAction::triggered, p, [=] (bool on) { setRepeatMode(on ? 2 : 0); });
+    connect(pl[u"repeat-cycle"_q], &QAction::triggered, p, [=] () { setRepeatMode((repeatMode() + 1) % 3); });
 
     auto &hm = tool(u"history"_q);
     connect(hm[u"toggle"_q], &QAction::triggered, &history, &HistoryModel::toggle);

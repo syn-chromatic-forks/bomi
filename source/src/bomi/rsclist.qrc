@@ -55,7 +55,8 @@
         <file>img/list-sep.png</file>
         <file>img/tool-close.png</file>
         <file>img/tool-clear.png</file>
-        <file>img/tool-repeat.png</file>
+        <file>img/tool-repeat.svg</file>
+        <file>img/tool-repeat-one.svg</file>
         <file>img/tool-shuffle.png</file>
         <file>img/window-close-filled.png</file>
         <file>img/window-close.png</file>

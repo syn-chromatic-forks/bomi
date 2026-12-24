@@ -683,7 +683,9 @@ RootMenu::RootMenu()
             d->action(u"move-down"_q, QT_TR_NOOP("Move Down"));
             d->separator();
             d->action(u"shuffle"_q, QT_TR_NOOP("Shuffle"), true);
-            d->action(u"repeat"_q, QT_TR_NOOP("Repeat"), true);
+            d->action(u"repeat"_q, QT_TR_NOOP("Repeat Playlist"), true);
+            d->action(u"repeat-one"_q, QT_TR_NOOP("Repeat Current Video"), true);
+            d->action(u"repeat-cycle"_q, QT_TR_NOOP("Next Repeat Mode"));
         });
         d->menu(u"history"_q, QT_TR_NOOP("History"), [=] () {
             d->action(u"toggle"_q, QT_TR_NOOP("Show/Hide"));

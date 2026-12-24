@@ -30,8 +30,8 @@
 auto MainWindow::Data::restoreState() -> void
 {
     playlist.setVisible(as.playlist_visible);
-    playlist.setRepeat(as.playlist_repeat);
-    e.setLoopFile(playlist.repeat() && playlist.rows() == 1);
+    playlist.setRepeat(as.playlist_repeat, as.playlist_repeat_one);
+    e.setLoopFile(playlist.repeatOne() || (playlist.repeat() && playlist.rows() == 1));
     playlist.setShuffled(as.playlist_shuffled);
     playlist.setList(recent.lastPlaylist());
     if (pref.load_last() && !recent.lastMrl().isEmpty()) {
@@ -44,7 +44,8 @@ auto MainWindow::Data::restoreState() -> void
     auto &tool = menu(u"tool"_q);
     auto &pl = tool(u"playlist"_q);
     pl[u"shuffle"_q]->setChecked(as.playlist_shuffled);
-    pl[u"repeat"_q]->setChecked(as.playlist_repeat);
+    pl[u"repeat"_q]->setChecked(playlist.repeat());
+    pl[u"repeat-one"_q]->setChecked(playlist.repeatOne());
     tool[u"auto-exit"_q]->setChecked(as.auto_exit);
     const auto mo = as.metaObject();
     for (int i = mo->propertyOffset(); i < mo->propertyCount(); ++i) {
@@ -231,8 +232,9 @@ auto MainWindow::Data::initItems() -> void
             p, [this] (const Mrl &mrl) { openMrl(mrl); });
     connect(&playlist, &PlaylistModel::playRequested,
             p, [this] (int row) { openMrl(playlist.at(row)); });
-    // repeating a one-item playlist: let mpv loop the file itself (no reload, no black frame)
-    auto updateLoop = [this] () { e.setLoopFile(playlist.repeat() && playlist.rows() == 1); };
+    // repeating one file or a one-item playlist: let mpv loop the file itself (no reload, no black frame)
+    auto updateLoop = [this] ()
+        { e.setLoopFile(playlist.repeatOne() || (playlist.repeat() && playlist.rows() == 1)); };
     connect(&playlist, &PlaylistModel::repeatChanged, p, updateLoop);
     connect(&playlist, &PlaylistModel::countChanged, p, updateLoop);
     connect(&playlist, &PlaylistModel::repeatChanged, p, [this] () { queueNext(); });
@@ -413,6 +415,7 @@ auto MainWindow::Data::commitData() -> void
         as.playlist_visible = playlist.isVisible();
         as.playlist_shuffled = playlist.isShuffled();
         as.playlist_repeat = playlist.repeat();
+        as.playlist_repeat_one = playlist.repeatOne();
         as.history_visible = history.isVisible();
         as.state.copyFrom(e.params());
         as.save();

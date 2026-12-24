@@ -81,8 +81,13 @@ B.AppWithFloating {
                 SmallButton {
                     id: repeat
                     anchors { top: parent.top; left: shuffle.right; leftMargin: 7 }
-                    icon.source: "repeat.png"; action: "tool/playlist/repeat"
-                    checked: B.App.playlist.repetitive
+                    icon.source: "repeat.png"; action: "tool/playlist/repeat-cycle"
+                    checked: B.App.playlist.repetitive || B.App.playlist.repeatOne
+                    Text {
+                        visible: B.App.playlist.repeatOne
+                        anchors.centerIn: parent
+                        text: "1"; color: "white"; font { pixelSize: 9; bold: true }
+                    }
                 }
 
                 SmallButton {

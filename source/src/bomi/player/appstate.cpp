@@ -23,7 +23,7 @@ static const auto jio = JIO(
     JE(auto_exit),
     JE(playlist_visible),
     JE(playlist_shuffled),
-    JE(playlist_repeat),
+    JE(playlist_repeat), JE(playlist_repeat_one),
     JE(history_visible),
     JE(playinfo_visible),
     JE(win_stays_on_top),

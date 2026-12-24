@@ -18,6 +18,7 @@ class PlaylistModel : public SimpleListModel<Mrl, Playlist> {
     Q_PROPERTY(int selected READ selected WRITE select NOTIFY selectedChanged)
     Q_PROPERTY(bool shuffled READ isShuffled NOTIFY shuffledChanged)
     Q_PROPERTY(bool repetitive READ repeat NOTIFY repeatChanged)
+    Q_PROPERTY(bool repeatOne READ repeatOne NOTIFY repeatChanged)
     Q_ENUMS(Role)
 public:
     enum Role {NameRole = Qt::UserRole + 1, LocationRole, LoadedRole};
@@ -40,7 +41,8 @@ public:
     auto isVisible() const -> bool { return m_visible; }
     auto isShuffled() const -> bool { return m_shuffled; }
     auto selected() const -> int { return m_selected; }
-    auto repeat() const -> bool { return m_repeat; }
+    auto repeat() const -> bool { return m_repeat; }       // the whole playlist
+    auto repeatOne() const -> bool { return m_repeatOne; } // only the current file; excludes repeat()
     Q_INVOKABLE QString name(int row) const {return value(row).displayName();}
     Q_INVOKABLE QString location(int row) const;
     Q_INVOKABLE QString number(int row) const;
@@ -60,7 +62,7 @@ public:
     Q_INVOKABLE void playPrevious() { play(previous()); }
     auto select(int row) -> void;
     auto setShuffled(bool shuffled) -> void;
-    auto setRepeat(bool repeat) -> void;
+    auto setRepeat(bool repeat, bool one = false) -> void;
     Q_INVOKABLE void play(int row);
 signals:
     void finished() const;
@@ -84,7 +86,7 @@ private:
     int m_selected = -1;
     Downloader *m_downloader = nullptr;
     EncodingInfo m_enc;
-    bool m_shuffled = false, m_repeat = false;
+    bool m_shuffled = false, m_repeat = false, m_repeatOne = false;
     mutable QVector<int> m_shuffledIdx;
 };
 

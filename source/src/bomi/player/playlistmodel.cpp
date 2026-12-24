@@ -77,9 +77,10 @@ auto PlaylistModel::setShuffled(bool shuffled) -> void
     emit shuffledChanged();
 }
 
-auto PlaylistModel::setRepeat(bool repeat) -> void
+auto PlaylistModel::setRepeat(bool repeat, bool one) -> void
 {
-    if (_Change(m_repeat, repeat))
+    const bool changed = _Change(m_repeat, repeat && !one);
+    if (_Change(m_repeatOne, one) || changed)
         emit repeatChanged();
 }
 
