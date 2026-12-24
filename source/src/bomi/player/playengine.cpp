@@ -6,6 +6,7 @@
 #include "os/os.hpp"
 #include "videosettings.hpp"
 #include "os/gpuinfo.hpp"
+#include "misc/addons.hpp"
 #include <QOpenGLFunctions>
 #include <QQuickWindow>
 
@@ -285,6 +286,13 @@ PlayEngine::PlayEngine()
     });
     d->updateVideoScaler();
     d->updateVideoSubOptions(); // vo options are now normal mpv properties
+    connect(Addons::instance(), &Addons::installed, this, [=] () { // start using it right away
+        if (d->frameGen > 0) {
+            d->trtFailed.clear();
+            d->mpv.clearFilterError();
+            d->updateFrameGen();
+        }
+    });
 }
 
 PlayEngine::~PlayEngine()
@@ -1211,6 +1219,9 @@ auto PlayEngine::frameGenStats() const -> QString
 {
     if (d->frameGen <= 0)
         return QString();
+    auto addons = Addons::instance();
+    if (!addons->isInstalled(Addons::Rife))
+        return tr("Frame generation is not running") % u"\n"_q % addons->statusText(Addons::Rife);
     const double in = d->mpv.get<double>("container-fps");
     const double out = d->mpv.get<double>("estimated-vf-fps");
     QString gpu = d->frameGenGpuName;
@@ -1226,8 +1237,13 @@ auto PlayEngine::frameGenStats() const -> QString
             .arg(d->mpv.get<bool>("display-sync-active")
                  ? tr("vsync locked") : tr("not locked"))
             .arg(d->mpv.get<qint64>("frame-drop-count")).arg(d->mpv.get<qint64>("vo-delayed-frame-count"));
-    if (d->frameGenBackend == 1 && !d->trtStatus.isEmpty())
-        text += u"\n"_q % d->trtStatus;
+    if (d->frameGenBackend == 1) {
+        const auto missing = addons->missingFor(1, d->frameGenTrtModel);
+        if (!missing.isEmpty())
+            text += u"\n"_q % addons->statusText(missing.first()) % tr(", using Vulkan meanwhile");
+        else if (!d->trtStatus.isEmpty())
+            text += u"\n"_q % d->trtStatus;
+    }
     const auto error = d->mpv.lastFilterError();
     if (!error.isEmpty())
         text += u"\n"_q % tr("Filter problem: %1").arg(error.left(160));

@@ -184,6 +184,7 @@ struct MainWindow::Data {
     auto setRtxOutput(int mode, bool save) -> void;
     auto setFrameGenBackend(int backend, bool save) -> void;
     auto queueNext() -> void;
+    auto offerDownloads() -> void;
     bool renderGpuSynced = false;
     auto showUpscalerStats() -> void;
     int renderScaleIndex = 0;

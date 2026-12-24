@@ -630,6 +630,11 @@ auto MainWindow::Data::plugMenu() -> void
         static const char *const fgGpus[] = {"gpu-auto", "gpu-nvidia", "gpu-amd"};
         for (int i = 0; i < 3; ++i)
             connect(fg[QString::fromLatin1(fgGpus[i])], &QAction::triggered, p, [=] () { setFrameGenGpu(i, true); });
+        connect(fg[u"downloads"_q], &QAction::triggered, p, [this] () {
+            menu[u"pref"_q]->trigger();
+            prefDlg->showDownloads();
+            prefDlg->raise();
+        });
         connect(fg[u"backend-vulkan"_q], &QAction::triggered, p, [=] () { setFrameGenBackend(0, true); });
         connect(fg[u"backend-trt"_q], &QAction::triggered, p, [=] () { setFrameGenBackend(1, true); });
         auto adv = new AdvancedColorDialog(&e); // created now so saved settings apply at startup
@@ -903,7 +908,7 @@ auto MainWindow::Data::plugMenu() -> void
             prefDlg = dialog<PrefDialog>();
             prefDlg->setAudioDeviceList(e.audioDeviceList());
             connect(prefDlg.data(), &PrefDialog::applyRequested, p,
-                    [this] { prefDlg->get(&pref); applyPref(); });
+                    [this] { prefDlg->get(&pref); applyPref(); offerDownloads(); });
         }
         if (!prefDlg->isVisible()) {
             prefDlg->set(&pref);

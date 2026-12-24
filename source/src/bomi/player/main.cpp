@@ -98,19 +98,6 @@ int main(int argc, char **argv) {
             }
         }
     }
-    {   // frame generation: mpv loads VSScript.dll at run time; its Python/VC++ DLLs sit next to it
-        wchar_t exe[MAX_PATH] = {0};
-        const DWORD n = GetModuleFileNameW(nullptr, exe, MAX_PATH);
-        if (n > 0 && n < MAX_PATH) {
-            std::wstring dir(exe);
-            dir = dir.substr(0, dir.find_last_of(L"\\/")) + L"\\vapoursynth";
-            if (GetFileAttributesW((dir + L"\\VSScript.dll").c_str()) != INVALID_FILE_ATTRIBUTES) {
-                SetDllDirectoryW(dir.c_str());
-                SetEnvironmentVariableW(L"VSSCRIPT_PATH", (dir + L"\\VSScript.dll").c_str());
-                _wputenv_s(L"VSSCRIPT_PATH", (dir + L"\\VSScript.dll").c_str());
-            }
-        }
-    }
     warmUpOpenGLDriver();
 #endif
     QApplication::setAttribute(Qt::AA_X11InitThreads);

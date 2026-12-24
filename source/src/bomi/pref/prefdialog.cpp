@@ -14,6 +14,8 @@
 #include <QHeaderView>
 #include <QScrollArea>
 #include "os/gpuinfo.hpp"
+#include "misc/addons.hpp"
+#include "widget/addonwidget.hpp"
 
 // GPU table / decoder + render GPU combo texts with the real GPU names
 static auto fillGpuInfo(Ui::PrefDialog &ui) -> void
@@ -89,10 +91,29 @@ struct PrefDialog::Data {
     QHash<QObject*, QList<ValueWatcher*>> editorToWatcher;
     Pref orig;
     bool filling = false;
+    QTreeWidgetItem *downloads = nullptr;
+    QLabel *addonNote = nullptr;
 
     auto retranslate() -> void
     {
         ui.sub_ext->setItemText(0, tr("All"));
+    }
+
+    // under the frame generation settings: what the selected backend and model still need
+    auto updateAddonNote() -> void
+    {
+        auto addons = Addons::instance();
+        QStringList lines;
+        for (auto id : addons->missingFor(ui.video_frame_gen_backend->currentIndex(), ui.video_frame_gen_trt_model->currentIndex())) {
+            const auto s = addons->status(id);
+            lines.push_back(s.state == Addons::NotInstalled ? tr("%1 is not installed (%2)")
+                                .arg(Addons::name(id), Addons::sizeText(s.total)).toHtmlEscaped()
+                                                            : addons->statusText(id).toHtmlEscaped());
+        }
+        if (!lines.isEmpty())
+            lines.push_back("<a href=\"downloads\">"_a % tr("Open Downloads...") % "</a>"_a);
+        addonNote->setText(lines.join(u"<br>"_q));
+        addonNote->setVisible(!lines.isEmpty());
     }
 
     auto fillEditors(const Pref *pref) -> void
@@ -180,6 +201,9 @@ PrefDialog::PrefDialog(QWidget *parent)
     addCategory(tr("Video"));
     addPage(tr("Hardware acceleration"), d->ui.video_hwacc, u":/img/apps-hardware-icon.png"_q);
     addPage(tr("Video Processing"), d->ui.video_deint, u":/img/tool-animator.png"_q);
+    auto addonPage = new AddonWidget;
+    d->ui.stack->addWidget(addonPage);
+    d->downloads = addPage(tr("Downloads"), addonPage, u":/img/document-open-folder.png"_q);
 
     addCategory(tr("Audio"));
     addPage(tr("Sound"), d->ui.audio_sound, u":/img/audio-volume-high.png"_q);
@@ -212,6 +236,14 @@ PrefDialog::PrefDialog(QWidget *parent)
     d->ui.app_fixed_font->setFixedFontOnly(true);
     d->ui.enable_hwaccel->setEnabled(OS::hwAcc()->isAvailable());
     fillGpuInfo(d->ui);
+    d->addonNote = new QLabel;
+    d->addonNote->setWordWrap(true);
+    d->ui.upscaler_form_fg->addRow(d->addonNote);
+    connect(d->addonNote, &QLabel::linkActivated, this, [this] () { showDownloads(); });
+    connect(SIGNAL_VT(d->ui.video_frame_gen_backend, currentIndexChanged, int), this, [this] () { d->updateAddonNote(); });
+    connect(SIGNAL_VT(d->ui.video_frame_gen_trt_model, currentIndexChanged, int), this, [this] () { d->updateAddonNote(); });
+    connect(Addons::instance(), &Addons::changed, this, [this] () { if (isVisible()) d->updateAddonNote(); });
+    d->updateAddonNote();
     connect(d->ui.enable_hwaccel, &QCheckBox::toggled, d->ui.video_decoder, &QWidget::setEnabled);
     d->ui.screensaver_method->addItems(OS::screensaverMethods());
     d->ui.screensaver_method->setVisible(d->ui.screensaver_method->count() > 1);
@@ -433,6 +465,11 @@ PrefDialog::~PrefDialog() {
     delete d;
 }
 
+auto PrefDialog::showDownloads() -> void
+{
+    d->ui.tree->setCurrentItem(d->downloads);
+}
+
 auto PrefDialog::checkModified() -> void
 {
     if (d->filling)
@@ -494,4 +531,5 @@ auto PrefDialog::showEvent(QShowEvent *event) -> void
     QDialog::showEvent(event);
     d->ui.stack->show();
     fillGpuInfo(d->ui); // refresh roles and the live status
+    d->updateAddonNote();
 }

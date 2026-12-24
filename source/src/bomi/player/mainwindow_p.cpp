@@ -23,6 +23,8 @@
 #include <QSessionManager>
 #include <QProcess>
 #include "os/gpuinfo.hpp"
+#include "misc/addons.hpp"
+#include "pref/prefdialog.hpp"
 #include <QScreen>
 
 auto MainWindow::Data::restoreState() -> void
@@ -190,6 +192,10 @@ auto MainWindow::Data::plugEngine() -> void
         noMessage = false; const auto recorded = e.params()->resume_position() > 0;
         menu(u"play"_q)(u"seek"_q)[u"record"_q]->setEnabled(recorded);
     });
+    connect(Addons::instance(), &Addons::installed, p, [=] (int id)
+        { showMessage(Addons::name(static_cast<Addons::Id>(id)), tr("Installed")); });
+    connect(Addons::instance(), &Addons::failed, p, [=] (int id)
+        { showMessage(tr("Download failed"), Addons::instance()->statusText(static_cast<Addons::Id>(id))); });
     connect(&e, &PlayEngine::started, p, [=] (const Mrl &mrl) {
         setOpen(mrl);
         queueNext();
@@ -736,7 +742,40 @@ auto MainWindow::Data::setFrameGenBackend(int backend, bool save) -> void
         pref.setProperty("video_frame_gen_backend", backend);
         pref.save();
         showMessage(tr("Frame Generation"), backend ? tr("RIFE Backend: TensorRT") : tr("RIFE Backend: Vulkan"));
+        offerDownloads();
     }
+}
+
+// Frame generation was turned on without the files it needs: ask, never download by itself.
+auto MainWindow::Data::offerDownloads() -> void
+{
+    static QVector<Addons::Id> declined; // don't ask for the same things twice
+    if (e.frameGeneration() <= 0)
+        return;
+    auto addons = Addons::instance();
+    QVector<Addons::Id> ids;
+    QStringList lines;
+    qint64 size = 0;
+    for (auto id : addons->missingFor(pref.video_frame_gen_backend(), pref.video_frame_gen_trt_model())) {
+        const auto s = addons->status(id);
+        if (s.state != Addons::NotInstalled && s.state != Addons::Paused)
+            continue; // on its way, or it failed and says so in Downloads
+        ids.push_back(id);
+        lines.push_back(u"  "_q % Addons::name(id) % u": "_q % Addons::sizeText(s.total - s.done));
+        size += s.total - s.done;
+    }
+    if (ids.isEmpty() || ids == declined)
+        return;
+    const auto text = tr("Frame generation needs files that are not installed:") % u"\n\n"_q % lines.join('\n'_q) % u"\n\n"_q
+            % tr("Download them now (%1)? They go to %2.\nYou can change that in Preferences > Downloads.")
+              .arg(Addons::sizeText(size), QDir::toNativeSeparators(addons->folder()));
+    QWidget *parent = prefDlg && prefDlg->isVisible() ? prefDlg.data() : nullptr;
+    if (MBox::ask(parent, tr("Frame Generation"), text, {BBox::Yes, BBox::No}, BBox::Yes) != BBox::Yes) {
+        declined = ids;
+        return;
+    }
+    for (auto id : ids)
+        addons->download(id);
 }
 
 auto MainWindow::Data::setRtxOutput(int mode, bool save) -> void
@@ -788,6 +827,7 @@ auto MainWindow::Data::setFrameGen(int mode, bool save) -> void
         if (mode == 4)
             msg += u" ("_q % QString::number(fps) % u" fps)"_q;
         showMessage(tr("Frame Generation"), msg);
+        offerDownloads();
     }
 }
 

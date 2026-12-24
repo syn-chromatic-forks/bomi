@@ -1,10 +1,10 @@
 #!/bin/bash
 # Puts the finished, portable player into bomi-build. Called by build.sh.
-# Never touches your settings (bomi.ini, config, advanced-color.ini) or the TensorRT engines (vapoursynth/trt-engines).
+# Never touches your settings (bomi.ini, config, advanced-color.ini) or your downloads (downloads, older builds: vapoursynth).
 set -e
 qt=/ucrt64/qt5-static/share/qt5/qml
-mkdir -p "$OUT/vapoursynth/vs-plugins" "$OUT/QtQuick"
-if ! cp -f "$WORK/build/bomi.exe" "$OUT/bomi.exe" || ! cp -f "$WORK/build/bomi.exe" "$OUT/bomi-console.exe"; then
+mkdir -p "$OUT/tools"
+if ! cp -f "$WORK/build/bomi.exe" "$OUT/bomi.exe" || ! rm -f "$OUT/bomi-console.exe"; then
   echo "!!! Bomi is still running. Close it and start BUILD.bat again."; exit 1
 fi
 rm -rf "$OUT"/{shaders,QtQuick,QtQuick.2,skins,imports,translations}
@@ -16,12 +16,13 @@ cp -r "$WORK/build/translations" "$OUT/"
 cp -r $qt/QtQuick/{Layouts,Window.2} "$OUT/QtQuick/"
 cp -r $qt/QtQuick.2 "$OUT/"
 find "$OUT/QtQuick" "$OUT/QtQuick.2" \( -name '*.a' -o -name '*.prl' \) -delete
-# frame generation: VapourSynth + Python + RIFE, and TensorRT (~4 GB, so only copy what changed)
-rsync -a "$DEPS/vapoursynth/runtime/" "$OUT/vapoursynth/"
-rsync -a "$DEPS/vsmlrt/out/" "$OUT/vapoursynth/vs-plugins/"
-# bomi.exe without debug info; bomi-console.exe keeps it for gdb and shows log output
-strip --strip-debug "$OUT/bomi.exe"
-python - "$(cygpath -m "$OUT/bomi-console.exe")" <<'EOF'
+# unpacks the optional downloads
+cp -f "$DEPS/7zip/x64/7za.exe" "$OUT/tools/"
+cp -f "$DEPS/7zip/License.txt" "$OUT/tools/7-Zip-License.txt"
+# bomi.exe without symbols. build/bomi-console.exe keeps them for gdb and shows log output; only DEBUG.bat uses it
+strip --strip-all "$OUT/bomi.exe"
+cp -f "$WORK/build/bomi.exe" "$BUILD/bomi-console.exe"
+python - "$(cygpath -m "$BUILD/bomi-console.exe")" <<'EOF'
 import struct, sys
 b = bytearray(open(sys.argv[1], 'rb').read())
 struct.pack_into('<H', b, struct.unpack_from('<I', b, 0x3c)[0] + 24 + 68, 3)   # PE subsystem = console

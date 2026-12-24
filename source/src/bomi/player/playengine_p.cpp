@@ -1,5 +1,6 @@
 #include "playengine_p.hpp"
 #include "os/gpuinfo.hpp"
+#include "misc/addons.hpp"
 #include <QLockFile>
 #include <QDateTime>
 #include <QTimer>
@@ -410,12 +411,16 @@ auto PlayEngine::Data::updateFrameGen() -> void
         vp->setFrameGenScript(QByteArray());
         return;
     }
-    const QString vsDir = QDir::toNativeSeparators(QCoreApplication::applicationDirPath() % "/vapoursynth"_a);
-    if (!QFileInfo::exists(vsDir % "\\VSScript.dll"_a)) {
-        _Error("Frame generation: VapourSynth runtime missing in %%", vsDir);
+    // the statistics say what is missing; installing it calls this again
+    auto addons = Addons::instance();
+    trtStatus.clear();
+    if (!addons->isInstalled(Addons::Rife)) {
+        updateVideoSync();
         vp->setFrameGenScript(QByteArray());
         return;
     }
+    const QString vsDir = addons->runtimeDir();
+    addons->activate();
     // RIFE device: ncnn's gpu_id is the Vulkan loader order; pick by vendor
     QByteArray gpuArg;
     frameGenGpuName.clear();
@@ -443,8 +448,7 @@ auto PlayEngine::Data::updateFrameGen() -> void
     bool useTrt = false;
     double trtScale = 1.0;
     int padW = 0, padH = 0;
-    trtStatus.clear();
-    if (frameGenBackend == 1) {
+    if (frameGenBackend == 1 && addons->missingFor(1, frameGenTrtModel).isEmpty()) {
         const bool halfMotion = frameGenMotion == 2 || (frameGenMotion == 0 && videoH >= 720);
         trtScale = (model == 46 && halfMotion) ? 0.5 : 1.0; // RIFE >= 4.7 only supports full-res flow here
         const int req = model == 4251 ? 128 : model == 426 ? 64 : 32;
@@ -454,9 +458,7 @@ auto PlayEngine::Data::updateFrameGen() -> void
                 % '-'_q % QString::number(videoW + padW) % 'x'_q % QString::number(videoH + padH)
                 % (trtScale < 1 ? "-half"_a : "-full"_a);
         const QString marker = vsDir % "\\trt-engines\\"_a % key % ".ok"_a;
-        if (!QFileInfo::exists(vsDir % "\\vs-plugins\\vstrt.dll"_a))
-            trtStatus = PlayEngine::tr("TensorRT is not installed, using Vulkan");
-        else if (frameGenGpu == 2)
+        if (frameGenGpu == 2)
             trtStatus = PlayEngine::tr("TensorRT needs the NVIDIA GPU (RIFE GPU is set to AMD), using Vulkan");
         else if (Gpu::indexOfVendor(0x10DE) < 0)
             trtStatus = PlayEngine::tr("TensorRT: no NVIDIA GPU found (Eco mode?), using Vulkan");
@@ -466,7 +468,7 @@ auto PlayEngine::Data::updateFrameGen() -> void
             useTrt = true;
             trtStatus = PlayEngine::tr("TensorRT ready: RIFE %1, %2").arg(_L(trtNames[frameGenTrtModel]), key.section('-'_q, -2));
         } else if (trtFailed.contains(key))
-            trtStatus = PlayEngine::tr("TensorRT engine build failed, using Vulkan (log: vapoursynth\\trt-engines\\build-%1.log)").arg(key);
+            trtStatus = PlayEngine::tr("TensorRT engine build failed, using Vulkan (log: %1)").arg(QString(vsDir % "\\trt-engines\\build-"_a % key % ".log"_a));
         else {
             const QString what = PlayEngine::tr("RIFE %1 %2x%3").arg(_L(trtNames[frameGenTrtModel])).arg(videoW + padW).arg(videoH + padH);
             if (trtBuild && trtBuildKey != key) {

@@ -527,6 +527,7 @@ RootMenu::RootMenu()
             bg->addAction(d->action(u"backend-trt"_q, QT_TR_NOOP("RIFE Backend: TensorRT (NVIDIA)"), true));
             d->separator();
             d->action(u"cycle"_q, QT_TR_NOOP("Next Frame Generation Mode"));
+            d->action(u"downloads"_q, QT_TR_NOOP("Manage Downloads..."));
         });
         d->enumMenuCheckable<DeintMode>(true);
         d->menu(u"filter"_q, QT_TR_NOOP("Filter"), [=] () {

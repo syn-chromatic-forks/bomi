@@ -30,10 +30,19 @@
 ## Frame generation
 - `PlayEngine::updateFrameGen` writes a VapourSynth script for mpv's `vapoursynth` filter.
 - With RTX Video: RIFE at source size, then upload to D3D11, then `d3d11vpp`.
-- TensorRT needs one engine per model and video size. A hidden `python.exe` builds it (`vapoursynth/trt-engines`, with a
+- TensorRT needs one engine per model and video size. A hidden `python.exe` builds it (`trt-engines`, with a
   lock file per engine and an `.ok` marker); Vulkan is used until then. Playback must ask for exactly the same engine,
   so both use `trtHelper()`.
 - While it is on, `video-sync=display-resample` with the real refresh rate.
+
+## Optional downloads
+- `misc/addons.cpp` has the pinned files (URL, SHA-256, size), and downloads (Windows' `curl.exe`), checks, unpacks
+  (`tools/7za.exe`) and installs them in one background thread. `widget/addonwidget.cpp` is the page in Preferences.
+- Files are in `<folder>/frame-generation`, unfinished downloads in `<folder>/frame-generation.download`. What is
+  installed is read from the disk every time, nothing is remembered. The folder is in `addons.ini` in the config folder.
+- Once used, `VSScript.dll` and Python stay loaded until Bomi exits. So removing files needs a restart, and a changed
+  folder is applied at the next start.
+- Engine names don't contain the path: moving the folder doesn't rebuild them.
 
 ## Loops and playlists
 - Repeat with one file: mpv's `loop-file`, files up to 1.5 GB kept in RAM.

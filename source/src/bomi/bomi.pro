@@ -81,6 +81,8 @@ RESOURCES += rsclist.qrc
 
 HEADERS += \
     os/gpuinfo.hpp \
+    misc/addons.hpp \
+    widget/addonwidget.hpp \
     dialog/advancedcolordialog.hpp \
 	stdafx.hpp \
 	audio/audiocontroller.hpp \
@@ -469,6 +471,8 @@ SOURCES += \
     os/x11.cpp \
     os/os.cpp \
     os/gpuinfo.cpp \
+    misc/addons.cpp \
+    widget/addonwidget.cpp \
     dialog/advancedcolordialog.cpp \
     enum/codecid.cpp \
     global.cpp \

@@ -11,6 +11,7 @@ public:
     auto setAudioDeviceList(const QList<AudioDevice> &devices) -> void;
     auto set(const Pref *pref) -> void;
     auto get(Pref *p) -> void;
+    auto showDownloads() -> void;
 signals:
     void applyRequested();
 private slots:
