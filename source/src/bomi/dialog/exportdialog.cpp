@@ -758,7 +758,11 @@ struct ExportDialog::Data {
             if (dot > name.lastIndexOf('\\'_q))
                 output->setText(name.left(dot) % (i ? ".mkv"_a : ".mp4"_a));
         });
-        tabs->setMinimumWidth(360);
+        int widest = 340; // so that nothing is cut off
+        for (auto scroll : tabs->findChildren<QScrollArea*>())
+            if (scroll->widget())
+                widest = qMax(widest, scroll->widget()->minimumSizeHint().width());
+        tabs->setMinimumWidth(qMin(widest + p->style()->pixelMetric(QStyle::PM_ScrollBarExtent) + 8, 520));
         return tabs;
     }
 };

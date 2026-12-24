@@ -56,8 +56,8 @@ Enhancements**: it switches off everything at once until you click it again or c
 ## Settings and backup
 
 Everything you set up is in the `config` folder next to `bomi.exe`: preferences, shortcuts, equalizer presets
-(`equalizer.json`), export presets (`export.json`), colors (`advanced-color.ini`), history and the last playlist. To back it up or move it to another
-Bomi, close Bomi and copy that folder. Your own skins go into `config\skins`.
+(`equalizer.json`), export presets (`export.json`), colors (`advanced-color.ini`), history and the last playlist. To
+back it up or move it to another Bomi, close Bomi and copy that folder. Your own skins go into `config\skins`.
 
 Not in there: the GPU you chose for rendering and file associations (Windows stores those), and the downloads.
 

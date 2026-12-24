@@ -53,6 +53,34 @@ auto darkPalette() -> QPalette
 class DarkStyle : public QProxyStyle {
 public:
     DarkStyle(): QProxyStyle(u"fusion"_q) { }
+    // group boxes: the title stands above the frame
+    QRect subControlRect(ComplexControl cc, const QStyleOptionComplex *o, SubControl sc, const QWidget *w) const final
+    {
+        const auto g = qstyleoption_cast<const QStyleOptionGroupBox*>(o);
+        if (cc != CC_GroupBox || !g)
+            return QProxyStyle::subControlRect(cc, o, sc, w);
+        const bool checkable = g->subControls & SC_GroupBoxCheckBox, titled = !g->text.isEmpty();
+        const int box = checkable ? pixelMetric(PM_IndicatorWidth, o, w) : 0;
+        const int height = qMax(titled ? g->fontMetrics.height() : 0, box);
+        const QRect frame = o->rect.adjusted(0, height ? height + 6 : 0, 0, 0);
+        QRect r;
+        switch (sc) {
+        case SC_GroupBoxFrame:
+            return frame;
+        case SC_GroupBoxContents:
+            return frame.adjusted(4, 4, -4, -4);
+        case SC_GroupBoxCheckBox:
+            r = QRect(o->rect.left() + 2, o->rect.top() + (height - box) / 2, box, box);
+            break;
+        case SC_GroupBoxLabel:
+            r = QRect(o->rect.left() + 2 + (box ? box + 6 : 0), o->rect.top(),
+                      g->fontMetrics.size(Qt::TextShowMnemonic, g->text).width() + 4, height);
+            break;
+        default:
+            return QProxyStyle::subControlRect(cc, o, sc, w);
+        }
+        return visualRect(o->direction, o->rect, r);
+    }
     void drawPrimitive(PrimitiveElement pe, const QStyleOption *o, QPainter *p, const QWidget *w) const final
     {
         const bool enabled = o->state & State_Enabled;

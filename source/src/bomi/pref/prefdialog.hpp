@@ -19,6 +19,7 @@ private slots:
     void checkModified();
 private:
     auto changeEvent(QEvent *event) -> void;
+    auto fitPages() -> void;
     auto showEvent(QShowEvent *event) -> void;
     struct Data;
     Data *d;

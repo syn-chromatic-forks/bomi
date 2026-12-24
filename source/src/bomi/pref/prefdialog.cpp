@@ -13,6 +13,7 @@
 #include <QElapsedTimer>
 #include <QHeaderView>
 #include <QScrollArea>
+#include <QScreen>
 #include "os/gpuinfo.hpp"
 #include "misc/addons.hpp"
 #include "widget/addonwidget.hpp"
@@ -247,8 +248,18 @@ PrefDialog::PrefDialog(QWidget *parent)
         area->setWidgetResizable(true);
         area->setFrameShape(QFrame::NoFrame);
         area->setWidget(page);
+        if (auto layout = page->layout()) { // same distances on every page, and room for the scroll bar
+            layout->setContentsMargins(4, 6, 10, 6);
+            if (qobject_cast<QVBoxLayout*>(layout))
+                layout->setSpacing(10);
+        }
         d->ui.stack->insertWidget(i, area);
     }
+    auto titleFont = d->ui.page_name->font();
+    titleFont.setBold(true);
+    titleFont.setPointSizeF(titleFont.pointSizeF() * 1.15);
+    d->ui.page_name->setFont(titleFont);
+    d->ui.page_name->setContentsMargins(4, 4, 0, 4);
     if (auto area = d->ui.gen_behaviours->parentWidget()) // viewport -> scroll area
         d->ui.stack->setCurrentWidget(area->parentWidget());
     d->ui.app_fixed_font->setFixedFontOnly(true);
@@ -544,10 +555,40 @@ auto PrefDialog::changeEvent(QEvent *event) -> void
     }
 }
 
+// Makes the window wide enough for its widest page, so that nothing has to be scrolled sideways
+auto PrefDialog::fitPages() -> void
+{
+    // long entries don't make a page wider: the box is cut, its list is not
+    for (auto combo : d->ui.stack->findChildren<QComboBox*>()) {
+        if (combo->sizeHint().width() > 280) {
+            combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+            combo->setMinimumContentsLength(24);
+            combo->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        }
+        if (combo->sizeAdjustPolicy() == QComboBox::AdjustToMinimumContentsLengthWithIcon)
+            combo->view()->setMinimumWidth(combo->view()->sizeHintForColumn(0) + 30);
+    }
+    for (auto label : d->ui.stack->findChildren<QLabel*>())
+        if (!label->wordWrap() && label->sizeHint().width() > 480)
+            label->setWordWrap(true);
+    int widest = 0;
+    for (auto area : d->ui.stack->findChildren<QScrollArea*>())
+        if (area->parentWidget() == d->ui.stack && area->widget())
+            widest = qMax(widest, area->widget()->minimumSizeHint().width());
+    const QRect screen = this->screen()->availableGeometry();
+    const int around = d->ui.tree->maximumWidth() + 80; // everything but the pages
+    d->ui.stack->setMinimumWidth(qMin(widest + style()->pixelMetric(QStyle::PM_ScrollBarExtent) + 6, screen.width() - around));
+    if (layout())
+        layout()->activate();
+    const QSize size = this->size().expandedTo(QSize(d->ui.stack->minimumWidth() + around, 660));
+    resize(size.boundedTo(screen.size() - QSize(20, 60)).expandedTo(minimumSize()));
+}
+
 auto PrefDialog::showEvent(QShowEvent *event) -> void
 {
     QDialog::showEvent(event);
     d->ui.stack->show();
     fillGpuInfo(d->ui); // refresh roles and the live status
     d->updateAddonNote();
+    fitPages();
 }
