@@ -6,6 +6,7 @@ class Mrl;
 struct SubtitleLink {
     QString language, fileName, date, langCode; // langCode: en, pt-br, ...
     qint64 fileId = 0;
+    QUrl page; // on the website
 };
 
 // Searches and downloads with the REST API of OpenSubtitles.com
@@ -33,6 +34,7 @@ signals:
     // exact: made for this very file
     void found(const QVector<SubtitleLink> &links, bool exact);
     void downloaded(const QByteArray &data, int remaining); // remaining: downloads left today, or -1
+    void limitReached(const QDateTime &renewal); // renewal can be invalid
 private:
     struct Data;
     Data *d;

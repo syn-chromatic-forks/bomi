@@ -14,7 +14,8 @@
 enum CustomRole {
     FileIdRole = Qt::UserRole + 1,
     FileNameRole,
-    LangCodeRole
+    LangCodeRole,
+    PageRole
 };
 
 class SubtitleLinkModel
@@ -35,6 +36,7 @@ public:
         if (role == FileIdRole)      return at(row).fileId;
         if (role == FileNameRole) return at(row).fileName;
         if (role == LangCodeRole) return at(row).langCode;
+        if (role == PageRole)     return at(row).page;
         return QVariant();
     }
     auto displayData(int row, int column) const -> QVariant {
@@ -60,6 +62,7 @@ public:
 struct DownloadInfo {
     bool temp = false;
     QString fileName;
+    QUrl page;
 };
 
 // the server has a few codes of its own, like pt-br: they need the server's name
@@ -151,8 +154,12 @@ struct SubtitleFindDialog::Data {
             }
         };
         ui.state->setText(text());
+        ui.state->setStyleSheet(highlight && ok ? QString("color: "_a % accent()) : QString());
+    }
+    auto accent() const -> QString
+    {
         const bool dark = p->palette().color(QPalette::Window).lightness() < 128;
-        ui.state->setStyleSheet(!highlight || !ok ? QString() : dark ? u"color: #f0994a"_q : u"color: #b0560f"_q);
+        return dark ? u"#f0994a"_q : u"#b0560f"_q;
     }
     auto setMessage(const QString &text, bool important = false) -> void
     {
@@ -202,6 +209,25 @@ struct SubtitleFindDialog::Data {
             }
         }
         return file;
+    }
+    auto showLimit(const QDateTime &renewal) -> void
+    {
+        QString text = tr("OpenSubtitles.com allows you no more downloads today.");
+        if (renewal.isValid()) {
+            const int min = qMax<qint64>(0, QDateTime::currentDateTime().secsTo(renewal) + 59) / 60;
+            text += '\n'_q % tr("You get new ones at %1, in %2 h %3 min.")
+                    .arg(QLocale().toString(renewal.time(), QLocale::ShortFormat)).arg(min / 60).arg(min % 60);
+        }
+        setMessage(tr("No downloads left today"), true);
+        const auto page = download.page;
+        MBox mbox(p, MBox::Icon::Information, tr("Find Subtitle"), text);
+        if (page.isValid()) {
+            const QString url = page.toString(QUrl::FullyEncoded).toHtmlEscaped();
+            const QString link = "<a href=\""_a % url % "\" style=\"color: "_a % accent() % "\">"_a % url % "</a>"_a;
+            mbox.setInformativeText(tr("You can still try to download this subtitle on their website:") % "<br>"_a % link);
+        }
+        mbox.addButton(BBox::Close);
+        mbox.exec();
     }
     auto writeData(const DownloadInfo &info, const QByteArray &data) -> void
     {
@@ -267,6 +293,7 @@ SubtitleFindDialog::SubtitleFindDialog(QWidget *parent)
             return;
         DownloadInfo info;
         info.temp = !d->options.preserve;
+        info.page = index.data(PageRole).toUrl();
         info.fileName = index.data(FileNameRole).toString();
         if (d->options.preserve) {
             info.fileName = d->getNameToPreserve(info.fileName);
@@ -301,6 +328,8 @@ SubtitleFindDialog::SubtitleFindDialog(QWidget *parent)
         else
             d->setMessage(tr("Found %1 by name").arg(links.size()));
     });
+    connect(d->finder, &OpenSubtitlesFinder::limitReached, this,
+            [this] (const QDateTime &renewal) { d->showLimit(renewal); });
     connect(d->finder, &OpenSubtitlesFinder::downloaded, this,
             [this] (const QByteArray &data, int remaining) {
         if (remaining >= 0)

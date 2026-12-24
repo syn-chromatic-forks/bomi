@@ -23,7 +23,8 @@ struct Result {
     QVector<SubtitleLink> links;
     QByteArray data;
     int remaining = -1;
-    bool exact = false, download = false;
+    bool exact = false, download = false, limit = false;
+    QDateTime renewal;
 };
 
 // the name can come from anybody and becomes a file name
@@ -113,6 +114,9 @@ auto findSubtitles(Job &job, Params params, Result *result) -> QString
                 link.fileName = toFileName(name);
                 link.date = attr[u"upload_date"_q].toString().left(10);
                 link.langCode = attr[u"language"_q].toString().toLower();
+                const QUrl page(attr[u"url"_q].toString());
+                if (page.scheme() == "https"_a && page.host() == "www.opensubtitles.com"_a)
+                    link.page = page;
                 result->links.push_back(link);
                 if (attr[u"moviehash_match"_q].toBool())
                     exact.push_back(link);
@@ -133,6 +137,11 @@ auto downloadSubtitle(Job &job, qint64 fileId, Result *result) -> QString
     QJsonObject json;
     const QByteArray post = "{\"file_id\":" + QByteArray::number(fileId) + ",\"sub_format\":\"srt\"}";
     auto error = call(job, u"download"_q, post, &json);
+    // a refusal because of the limit has the same fields as a download, other refusals don't
+    if (!error.isEmpty() && json.contains(u"remaining"_q)) {
+        result->limit = true;
+        result->renewal = QDateTime::fromString(json[u"reset_time_utc"_q].toString(), Qt::ISODateWithMs).toLocalTime();
+    }
     if (!error.isEmpty() || job.canceled)
         return error;
     const auto link = json[u"link"_q].toString();
@@ -187,6 +196,11 @@ struct OpenSubtitlesFinder::Data {
         if (!r.languages.isEmpty()) {
             hasLanguages = true;
             emit p->languagesFound(r.languages);
+        }
+        if (r.limit) {
+            setState(Available);
+            emit p->limitReached(r.renewal);
+            return;
         }
         if (!job.error.isEmpty())
             return setState(Error, job.error);
