@@ -1,0 +1,2 @@
+# Store files exactly as they are: the shell scripts break with Windows line endings
+* -text

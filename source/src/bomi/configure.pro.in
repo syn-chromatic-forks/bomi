@@ -1,0 +1,5 @@
+CONFIG += @config@
+LIBS += @libs@
+QMAKE_CXXFLAGS += @cflags@
+QMAKE_CC = @cc@
+QMAKE_CXX = @cxx@
