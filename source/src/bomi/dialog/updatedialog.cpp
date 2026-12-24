@@ -9,6 +9,9 @@
 #include <QProgressBar>
 #include <QStorageInfo>
 #include <QTextBrowser>
+#include <QTextBlock>
+#include <QTextList>
+#include <QTextTable>
 #include <QVersionNumber>
 #ifdef Q_OS_WIN
 #ifndef NOMINMAX
@@ -203,6 +206,53 @@ private:
 
 } // namespace
 
+// Markdown with some air: Qt puts everything close together and draws tables with double lines
+static auto showNotes(QTextBrowser *view, const QString &markdown) -> void
+{
+    view->setMarkdown(markdown);
+    auto doc = view->document();
+    doc->setDocumentMargin(14);
+    const double size = view->font().pointSizeF();
+    for (auto frame : doc->rootFrame()->childFrames()) {
+        const auto table = qobject_cast<QTextTable*>(frame);
+        if (!table)
+            continue;
+        bool empty = table->rows() > 1;
+        for (int c = 0; c < table->columns() && empty; ++c) {
+            const auto cell = table->cellAt(0, c);
+            empty = cell.firstCursorPosition() == cell.lastCursorPosition();
+        }
+        if (empty) // GitHub's tables need a header, even without text
+            table->removeRows(0, 1);
+        auto format = table->format();
+        format.setBorder(0);
+        format.setCellSpacing(0);
+        format.setCellPadding(4);
+        format.setTopMargin(4);
+        format.setBottomMargin(8);
+        table->setFormat(format);
+    }
+    for (auto block = doc->begin(); block.isValid(); block = block.next()) {
+        QTextCursor cursor(block);
+        if (cursor.currentTable())
+            continue;
+        const int level = block.blockFormat().headingLevel();
+        QTextBlockFormat format;
+        format.setLineHeight(120, QTextBlockFormat::ProportionalHeight);
+        format.setTopMargin(level && block != doc->begin() ? 14 : 0);
+        format.setBottomMargin(level ? 6 : block.textList() ? 3 : 8);
+        cursor.mergeBlockFormat(format);
+        if (level) {
+            QTextCharFormat text;
+            text.setFontPointSize(size * (level < 3 ? 1.3 : 1.15));
+            text.setProperty(QTextFormat::FontSizeAdjustment, 0);
+            cursor.select(QTextCursor::BlockUnderCursor);
+            cursor.mergeCharFormat(text);
+        }
+    }
+    view->moveCursor(QTextCursor::Start);
+}
+
 struct UpdateDialog::Data {
     UpdateDialog *p = nullptr;
     std::function<bool()> restart;
@@ -286,7 +336,7 @@ struct UpdateDialog::Data {
             show(title, UpdateDialog::tr("You have %1. This release can't be installed from here, but you can get it on GitHub.")
                  .arg(versionText(now)));
         close->setText(UpdateDialog::tr("Later"));
-        notes->setMarkdown(release.notes);
+        showNotes(notes, release.notes);
         notes->show();
         p->adjustSize();
     }
