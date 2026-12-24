@@ -25,6 +25,7 @@
 #include "os/gpuinfo.hpp"
 #include "misc/addons.hpp"
 #include "dialog/updatedialog.hpp"
+#include "dialog/exportdialog.hpp"
 #include "misc/apptheme.hpp"
 #include "pref/prefdialog.hpp"
 #include <QScreen>
@@ -79,6 +80,7 @@ auto MainWindow::Data::initContextMenu() -> void
     addContextMenu(menu(u"tool"_q));
     addContextMenu(menu(u"window"_q));
     contextMenu.addSeparator();
+    contextMenu.addAction(menu(u"video"_q)[u"export"_q]);
     contextMenu.addAction(menu[u"pref"_q]);
     contextMenu.addAction(menu(u"help"_q)[u"update"_q]);
     contextMenu.addAction(menu(u"help"_q)[u"about"_q]);
@@ -705,6 +707,51 @@ auto MainWindow::Data::setDecoderMode(int mode, bool save) -> void
         };
         showMessage(tr("Decoder"), qApp->translate("MainWindow", names[mode + 1]));
     }
+}
+
+auto MainWindow::Data::showExport() -> void
+{
+    if (exporting && exporting->isExporting()) {
+        exporting->show();
+        exporting->raise();
+        return;
+    }
+    const auto mrl = e.mrl();
+    if (!mrl.isLocalFile() || !e.hasVideo()) {
+        MBox::info(nullptr, tr("Export Video"), tr("Open a video from this PC first."), {BBox::Ok});
+        return;
+    }
+    if (!exporting) {
+        ExportDialog::Player player;
+        player.setBusy = [this] (bool busy) {
+            static Mrl playing;
+            if (busy) { // the export gets the whole graphics card
+                playing = e.mrl();
+                e.stop();
+            } else if (!playing.isEmpty()) {
+                load(playing, false);
+                playing = Mrl();
+            }
+        };
+        player.play = [this] (const QString &file) { openMrl(Mrl(file)); };
+        player.openDownloads = [this] () {
+            menu[u"pref"_q]->trigger();
+            prefDlg->showDownloads();
+            prefDlg->raise();
+        };
+        exporting = dialog<ExportDialog>(eqState, player);
+    }
+    e.pause();
+    int track = 0, index = 0;
+    const auto tracks = e.params()->audio_tracks();
+    for (auto &t : tracks) {
+        if (t.isSelected())
+            track = index;
+        ++index;
+    }
+    exporting->setSource(mrl.toLocalFile(), e.time() / 1000.0, track, e.params()->video_color(), pref);
+    exporting->show();
+    exporting->raise();
 }
 
 // the new bomi waits for this one to exit (single instance), then resumes the file from history

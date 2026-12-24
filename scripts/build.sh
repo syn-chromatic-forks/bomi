@@ -76,6 +76,8 @@ s_chardet() {
 }
 
 s_ffmpeg7() {
+  # AMD's encoder: only headers, the driver has the rest
+  AMF=--disable-amf; pacman -S --needed --noconfirm mingw-w64-ucrt-x86_64-amf-headers && AMF=--enable-amf
   depenv; mkdir -p $DEPS/src; cd $DEPS/src
   if [ ! -d ffmpeg-$FFVER ]; then get ff.tar.xz https://ffmpeg.org/releases/ffmpeg-$FFVER.tar.xz 71f4aac3573ed9060489cb62526a6c7dda815ae10993789611acd7be9fa9fbf4 && tar xf ff.tar.xz && rm ff.tar.xz; fi
   cd ffmpeg-$FFVER
@@ -83,7 +85,7 @@ s_ffmpeg7() {
   ./configure --prefix=$DEPS --enable-gpl --disable-debug --disable-shared --enable-static \
     --enable-runtime-cpudetect --disable-doc --disable-programs --disable-avdevice --disable-devices \
     --disable-gnutls --enable-schannel --enable-libdav1d --enable-libx264 --enable-libvorbis --enable-libmp3lame \
-    --enable-d3d11va --enable-dxva2 --enable-ffnvcodec --enable-nvdec --disable-vulkan --disable-vaapi --disable-vdpau \
+    --enable-d3d11va --enable-dxva2 --enable-ffnvcodec --enable-nvdec --enable-nvenc $AMF --disable-vulkan --disable-vaapi --disable-vdpau \
     --disable-pthreads --enable-w32threads --target-os=mingw32 --pkg-config-flags=--static \
     --extra-cflags="-fzero-init-padding-bits=all -Wno-error=incompatible-pointer-types -Wno-error=int-conversion"
   make -j$(nproc) && make install
@@ -217,7 +219,7 @@ stage update s_update
 stage packages s_packages
 relocate_deps
 stage chardet s_chardet
-stage ffmpeg7-r3 s_ffmpeg7
+stage ffmpeg7-r4 s_ffmpeg7
 stage libplacebo-$PLVER s_libplacebo
 stage vapoursynth-sdk-r1 s_vapoursynth
 stage libmpv-$MPVVER-r8 s_libmpv

@@ -64,6 +64,7 @@ class SubtitleFindDialog;               class SnapshotDialog;
 class PrefDialog;                       class SubtitleViewer;
 class TrayIcon;                         class AudioEqualizerDialog;
 class EqualizerState;                   class UpdateDialog;
+class ExportDialog;
 class IntrplDialog;
 class EncoderDialog;                    class FileNameGenerator;
 
@@ -112,6 +113,7 @@ struct MainWindow::Data {
     QSharedPointer<SubtitleViewer> sview;
     QSharedPointer<AudioEqualizerDialog> eq;
     QSharedPointer<UpdateDialog> update;
+    QSharedPointer<ExportDialog> exporting;
     EqualizerState *eqState = nullptr;
     QSharedPointer<IntrplDialog> intrpl, chroma, intrplDown;
     QSharedPointer<EncoderDialog> encoder;
@@ -187,6 +189,7 @@ struct MainWindow::Data {
     auto setFrameGenBackend(int backend, bool save) -> void;
     auto queueNext() -> void;
     auto offerDownloads() -> void;
+    auto showExport() -> void;
     auto restart(bool playFile) -> bool; // false: could not start the new process
     bool renderGpuSynced = false;
     auto showUpscalerStats() -> void;

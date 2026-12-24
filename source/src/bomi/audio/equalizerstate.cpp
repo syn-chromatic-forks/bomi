@@ -131,6 +131,13 @@ auto EqualizerState::preset() const -> QString { return d->preset; }
 auto EqualizerState::isEnabled() const -> bool { return d->enabled; }
 auto EqualizerState::userPresets() const -> QStringList { return d->user.keys(); }
 
+auto EqualizerState::gains(const QString &key) const -> AudioEqualizer
+{
+    AudioEqualizer eq;
+    d->gains(key, &eq);
+    return eq;
+}
+
 auto EqualizerState::isModified() const -> bool
 {
     AudioEqualizer eq;

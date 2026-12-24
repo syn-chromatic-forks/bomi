@@ -11,6 +11,7 @@
 #include "dialog/audioequalizerdialog.hpp"
 #include "audio/equalizerstate.hpp"
 #include "dialog/updatedialog.hpp"
+#include "dialog/exportdialog.hpp"
 #include "dialog/urldialog.hpp"
 #include "dialog/openmediafolderdialog.hpp"
 #include "pref/prefdialog.hpp"
@@ -1000,6 +1001,7 @@ auto MainWindow::Data::plugMenu() -> void
     connect(win[u"close"_q], &QAction::triggered, p, [=] () { menu.hide(); p->close(); });
 
     Menu &help = menu(u"help"_q);
+    connect(menu(u"video"_q)[u"export"_q], &QAction::triggered, p, [=] () { showExport(); });
     connect(help[u"update"_q], &QAction::triggered, p, [=] () {
         if (!update)
             update = QSharedPointer<UpdateDialog>(new UpdateDialog([=] () { return restart(false); }));
@@ -1054,6 +1056,7 @@ auto MainWindow::Data::deleteDialogs() -> void
     logViewer.clear();
     eq.clear();
     update.clear();
+    exporting.clear();
     encoder.clear();
 }
 

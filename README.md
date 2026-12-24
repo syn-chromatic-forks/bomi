@@ -5,12 +5,13 @@ moved from its bundled 2016 mpv to current mpv.
 
 ## What's new compared to the original
 
-- **mpv 0.42 and FFmpeg 7.1** as libraries. mpv is the official release with two small changes for RTX Video: a patch
-  (`scripts/patches`) and a build fix (in `scripts/build.sh`)
+- **mpv 0.42 and FFmpeg 7.1** as libraries. mpv is the official release with three small changes: patches for RTX
+  Video and for exporting (`scripts/patches`) and a build fix (in `scripts/build.sh`)
 - **GPU selection:** shows which GPU decodes and renders, and lets you choose
 - **Upscalers:** FSR, FSRCNNX, Anime4K, CAS sharpening, NVIDIA RTX Video Super Resolution
 - **Frame generation:** RIFE on Vulkan (any GPU) or TensorRT (NVIDIA), up to any frame rate.
   Optional: downloaded inside Bomi when you want it
+- **Video export** with upscaling, frame generation, colors, sound and subtitles, and a preview to compare
 - **Color editor,** render scale, live statistics
 - **Smooth loops and playlists** without a black frame between files
 
@@ -39,10 +40,19 @@ If MSYS2 is somewhere unusual, set the `MSYS2_ROOT` environment variable to its 
 Right-click > **Check for Updates...** installs the newest release and keeps your settings and downloads. Bomi never
 checks by itself.
 
+## Export
+
+Right-click > **Export Video...** makes a new file from the open video. It starts with the settings you are watching
+with; changes there don't affect the player. While it exports, the player gives the graphics card free.
+
+- **Preview:** wheel to zoom, drag to move, double-click for the whole picture. Drag the line to compare.
+- **Test 5 seconds** shows the motion, the speed and the size before you export everything.
+- The encoder is chosen for your graphics card (NVIDIA, AMD, Intel) or the processor.
+
 ## Settings and backup
 
 Everything you set up is in the `config` folder next to `bomi.exe`: preferences, shortcuts, equalizer presets
-(`equalizer.json`), colors (`advanced-color.ini`), history and the last playlist. To back it up or move it to another
+(`equalizer.json`), export presets (`export.json`), colors (`advanced-color.ini`), history and the last playlist. To back it up or move it to another
 Bomi, close Bomi and copy that folder. Your own skins go into `config\skins`.
 
 Not in there: the GPU you chose for rendering and file associations (Windows stores those), and the downloads.

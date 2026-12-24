@@ -7,7 +7,11 @@
 #include <thread>
 extern "C" {
 #include <libavcodec/avcodec.h>
+#include <libavfilter/avfilter.h>
+#include <libavfilter/buffersink.h>
+#include <libavfilter/buffersrc.h>
 #include <libavformat/avformat.h>
+#include <libavutil/display.h>
 #include <libavutil/imgutils.h>
 #include <libavutil/opt.h>
 }
@@ -25,6 +29,8 @@ auto avError(int e) -> QString
 
 struct FrameFree { void operator() (AVFrame *f) const { av_frame_free(&f); } };
 using Frame = std::unique_ptr<AVFrame, FrameFree>;
+struct PacketFree { void operator() (AVPacket *p) const { av_packet_free(&p); } };
+using Packet = std::unique_ptr<AVPacket, PacketFree>;
 
 } // namespace
 
@@ -34,6 +40,11 @@ struct Encoder::Data {
     AVStream *video = nullptr, *audio = nullptr;
     AVPacket *packet = nullptr, *audioPacket = nullptr;
     int audioIndex = -1;
+    // only when the sound is processed
+    AVCodecContext *audioDecoder = nullptr, *audioEncoder = nullptr;
+    AVFilterGraph *graph = nullptr;
+    AVFilterContext *source = nullptr, *sink = nullptr;
+    int64_t audioSamples = 0;
     bool audioDone = true, audioPending = false, header = false;
     double start = 0, end = 0;
     int64_t lastPts = -1;
@@ -85,6 +96,12 @@ struct Encoder::Data {
             av_dict_set_int(&opts, "cq", quality, 0);
             av_dict_set(&opts, "spatial-aq", "1", 0);
             codec->bit_rate = 0;
+        } else if (name.endsWith("_amf")) {
+            av_dict_set(&opts, "usage", "transcoding", 0);
+            av_dict_set(&opts, "quality", "balanced", 0);
+            av_dict_set(&opts, "rc", "cqp", 0);
+            for (auto key : { "qp_i", "qp_p" })
+                av_dict_set_int(&opts, key, quality, 0);
         } else if (name.endsWith("_mf")) {
             av_dict_set(&opts, "hw_encoding", "1", 0);
             av_dict_set(&opts, "rate_control", "quality", 0);
@@ -98,6 +115,109 @@ struct Encoder::Data {
         av_dict_free(&opts);
         return e;
     }
+    // decoder -> filters -> AAC
+    auto openAudio(const QByteArray &filter) -> int
+    {
+        const auto from = in->streams[audioIndex];
+        const auto decoder = avcodec_find_decoder(from->codecpar->codec_id);
+        const auto encoder = avcodec_find_encoder(AV_CODEC_ID_AAC);
+        if (!decoder || !encoder)
+            return AVERROR_DECODER_NOT_FOUND;
+        audioDecoder = avcodec_alloc_context3(decoder);
+        avcodec_parameters_to_context(audioDecoder, from->codecpar);
+        audioDecoder->pkt_timebase = from->time_base;
+        int e = avcodec_open2(audioDecoder, decoder, nullptr);
+        if (e < 0)
+            return e;
+        if (audioDecoder->ch_layout.order == AV_CHANNEL_ORDER_UNSPEC)
+            av_channel_layout_default(&audioDecoder->ch_layout, audioDecoder->ch_layout.nb_channels);
+        char layout[128] = {0};
+        av_channel_layout_describe(&audioDecoder->ch_layout, layout, sizeof(layout));
+        const int rate = qBound(8000, audioDecoder->sample_rate, 48000);
+        const QByteArray args = "time_base=1/" + QByteArray::number(audioDecoder->sample_rate)
+                + ":sample_rate=" + QByteArray::number(audioDecoder->sample_rate)
+                + ":sample_fmt=" + av_get_sample_fmt_name(audioDecoder->sample_fmt) + ":channel_layout=" + QByteArray(layout);
+        // aresample: fills gaps and cuts overlaps, so the sound can't drift away from the picture
+        const QByteArray chain = "[in]" + (filter.isEmpty() ? QByteArray("anull") : filter)
+                + ",aresample=" + QByteArray::number(rate) + ":async=1000:first_pts=0,aformat=sample_fmts=fltp,asetnsamples=1024[out]";
+        graph = avfilter_graph_alloc();
+        AVFilterInOut *inputs = avfilter_inout_alloc(), *outputs = avfilter_inout_alloc();
+        e = avfilter_graph_create_filter(&source, avfilter_get_by_name("abuffer"), "src", args.constData(), nullptr, graph);
+        if (e >= 0)
+            e = avfilter_graph_create_filter(&sink, avfilter_get_by_name("abuffersink"), "sink", nullptr, nullptr, graph);
+        if (e >= 0) {
+            outputs->name = av_strdup("in");
+            outputs->filter_ctx = source;
+            inputs->name = av_strdup("out");
+            inputs->filter_ctx = sink;
+            e = avfilter_graph_parse_ptr(graph, chain.constData(), &inputs, &outputs, nullptr);
+        }
+        if (e >= 0)
+            e = avfilter_graph_config(graph, nullptr);
+        avfilter_inout_free(&inputs);
+        avfilter_inout_free(&outputs);
+        if (e < 0)
+            return e;
+        audioEncoder = avcodec_alloc_context3(encoder);
+        audioEncoder->sample_rate = av_buffersink_get_sample_rate(sink);
+        audioEncoder->sample_fmt = AV_SAMPLE_FMT_FLTP;
+        av_buffersink_get_ch_layout(sink, &audioEncoder->ch_layout);
+        audioEncoder->time_base = { 1, audioEncoder->sample_rate };
+        audioEncoder->bit_rate = 96000 * qMax(1, audioEncoder->ch_layout.nb_channels);
+        if (out->oformat->flags & AVFMT_GLOBALHEADER)
+            audioEncoder->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
+        return avcodec_open2(audioEncoder, encoder, nullptr);
+    }
+    auto encodeAudio(AVFrame *frame) -> bool
+    {
+        if (frame) {
+            frame->pts = audioSamples;
+            audioSamples += frame->nb_samples;
+        }
+        int e = avcodec_send_frame(audioEncoder, frame);
+        if (e < 0)
+            return fail(u"The sound could not be encoded"_q, e);
+        Packet packet(av_packet_alloc());
+        while ((e = avcodec_receive_packet(audioEncoder, packet.get())) >= 0) {
+            av_packet_rescale_ts(packet.get(), audioEncoder->time_base, audio->time_base);
+            packet->stream_index = audio->index;
+            e = av_interleaved_write_frame(out, packet.get());
+            if (e < 0)
+                return fail(u"Could not write the sound"_q, e);
+        }
+        return true;
+    }
+    auto filterAudio(AVFrame *decoded) -> bool // nullptr: the end
+    {
+        int e = av_buffersrc_add_frame(source, decoded);
+        if (e < 0)
+            return fail(u"The sound could not be processed"_q, e);
+        Frame frame(av_frame_alloc());
+        while ((e = av_buffersink_get_frame(sink, frame.get())) >= 0) {
+            if (!encodeAudio(frame.get()))
+                return false;
+            av_frame_unref(frame.get());
+        }
+        return true;
+    }
+    auto processAudio(const AVPacket *packet) -> bool // nullptr: the end
+    {
+        if (avcodec_send_packet(audioDecoder, packet) < 0 && packet)
+            return true; // damaged data: go on with the next
+        Frame frame(av_frame_alloc());
+        while (avcodec_receive_frame(audioDecoder, frame.get()) >= 0) {
+            const auto from = in->streams[audioIndex];
+            const auto ts = frame->best_effort_timestamp;
+            if (ts != AV_NOPTS_VALUE) // relative to the start of the export
+                frame->pts = av_rescale_q(ts, from->time_base, { 1, audioDecoder->sample_rate })
+                        - qRound64((base() + start) * audioDecoder->sample_rate);
+            if (!filterAudio(frame.get()))
+                return false;
+            av_frame_unref(frame.get());
+        }
+        return packet || (filterAudio(nullptr) && encodeAudio(nullptr));
+    }
+    auto base() const -> double { return in->start_time != AV_NOPTS_VALUE ? in->start_time / double(AV_TIME_BASE) : 0; }
     // sound up to this time of the exported video
     auto copyAudio(double until) -> bool
     {
@@ -116,8 +236,7 @@ struct Encoder::Data {
                 audioPending = true;
             }
             const auto ts = audioPacket->pts != AV_NOPTS_VALUE ? audioPacket->pts : audioPacket->dts;
-            const double base = in->start_time != AV_NOPTS_VALUE ? in->start_time / double(AV_TIME_BASE) : 0;
-            const double time = ts == AV_NOPTS_VALUE ? -1 : ts * av_q2d(from->time_base) - base;
+            const double time = ts == AV_NOPTS_VALUE ? -1 : ts * av_q2d(from->time_base) - base();
             if (time < start || (end > 0 && time >= end)) {
                 audioDone = end > 0 && time >= end;
                 av_packet_unref(audioPacket);
@@ -126,7 +245,15 @@ struct Encoder::Data {
             }
             if (time - start > until)
                 return true;
-            const auto shift = av_rescale_q(qRound64((base + start) * AV_TIME_BASE), { 1, AV_TIME_BASE }, from->time_base);
+            if (audioDecoder) {
+                const bool ok = processAudio(audioPacket);
+                av_packet_unref(audioPacket);
+                audioPending = false;
+                if (!ok)
+                    return false;
+                continue;
+            }
+            const auto shift = av_rescale_q(qRound64((base() + start) * AV_TIME_BASE), { 1, AV_TIME_BASE }, from->time_base);
             if (audioPacket->pts != AV_NOPTS_VALUE) audioPacket->pts -= shift;
             if (audioPacket->dts != AV_NOPTS_VALUE) audioPacket->dts -= shift;
             av_packet_rescale_ts(audioPacket, from->time_base, audio->time_base);
@@ -178,7 +305,7 @@ struct Encoder::Data {
             }
             cond.notify_all();
         }
-        if (!encode(nullptr) || !copyAudio(1e12))
+        if (!encode(nullptr) || !copyAudio(1e12) || (audioDecoder && !processAudio(nullptr)))
             return;
         const int e = av_write_trailer(out);
         if (e < 0)
@@ -199,10 +326,34 @@ auto Encoder::probe(const QString &path) -> Input
     else {
         const auto s = in->streams[i];
         const auto sar = av_guess_sample_aspect_ratio(in, s, nullptr);
-        input.size = QSize(s->codecpar->width, s->codecpar->height);
+        input.size = input.coded = QSize(s->codecpar->width, s->codecpar->height);
         if (sar.num > 0 && sar.den > 0 && sar.num != sar.den) // exported with square pixels
             input.size.setWidth(qRound(input.size.width() * av_q2d(sar)));
+        const auto matrix = av_packet_side_data_get(s->codecpar->coded_side_data, s->codecpar->nb_coded_side_data,
+                                                    AV_PKT_DATA_DISPLAYMATRIX);
+        if (matrix && matrix->size >= 9 * 4) {
+            const double angle = av_display_rotation_get(reinterpret_cast<const int32_t*>(matrix->data));
+            if (!qIsNaN(angle))
+                input.rotation = ((qRound(-angle / 90) * 90) % 360 + 360) % 360;
+        }
+        if (input.rotation % 180)
+            input.size.transpose();
         input.fps = av_q2d(s->avg_frame_rate.num ? s->avg_frame_rate : s->r_frame_rate);
+        if (in->duration != AV_NOPTS_VALUE)
+            input.duration = in->duration / double(AV_TIME_BASE);
+        for (unsigned k = 0; k < in->nb_streams; ++k) {
+            const auto t = in->streams[k];
+            const auto type = t->codecpar->codec_type;
+            if (type != AVMEDIA_TYPE_AUDIO && type != AVMEDIA_TYPE_SUBTITLE)
+                continue;
+            auto &list = type == AVMEDIA_TYPE_AUDIO ? input.audio : input.subtitles;
+            QStringList name { QString::number(list.size() + 1) };
+            for (auto key : { "language", "title" })
+                if (const auto entry = av_dict_get(t->metadata, key, nullptr, 0))
+                    name.push_back(QString::fromUtf8(entry->value));
+            name.push_back(QString::fromLatin1(avcodec_get_name(t->codecpar->codec_id)));
+            list.push_back(name.join(u", "_q));
+        }
     }
     avformat_close_input(&in);
     return input;
@@ -220,6 +371,9 @@ Encoder::~Encoder()
     if (d->thread.joinable())
         d->thread.join();
     avcodec_free_context(&d->codec);
+    avcodec_free_context(&d->audioDecoder);
+    avcodec_free_context(&d->audioEncoder);
+    avfilter_graph_free(&d->graph);
     av_packet_free(&d->packet);
     av_packet_free(&d->audioPacket);
     avformat_close_input(&d->in);
@@ -230,7 +384,7 @@ Encoder::~Encoder()
     delete d;
 }
 
-auto Encoder::open(const ExportJob &job, const Input &input, const QSize &size, const QString &gpuVendor) -> QString
+auto Encoder::open(const ExportJob &job, const QSize &size, const QString &gpuVendor) -> QString
 {
     d->size = size;
     d->start = job.start;
@@ -245,10 +399,12 @@ auto Encoder::open(const ExportJob &job, const Input &input, const QSize &size, 
         encoders << job.encoder.toLatin1();
     else if (gpuVendor.contains("nvidia"_a, Qt::CaseInsensitive))
         encoders << "h264_nvenc" << "h264_mf" << "libx264";
+    else if (gpuVendor.contains("ati "_a, Qt::CaseInsensitive) || gpuVendor.contains("amd"_a, Qt::CaseInsensitive))
+        encoders << "h264_amf" << "h264_mf" << "libx264";
     else
         encoders << "h264_mf" << "libx264";
     for (auto &name : encoders) {
-        e = d->openCodec(name, input.fps, job.quality);
+        e = d->openCodec(name, job.fps, job.quality);
         if (e >= 0)
             break;
         qWarning("encoder %s: %s", name.constData(), avError(e).toLatin1().constData());
@@ -260,18 +416,31 @@ auto Encoder::open(const ExportJob &job, const Input &input, const QSize &size, 
     d->video->time_base = Clock;
     d->video->avg_frame_rate = d->codec->framerate;
 
-    if (job.audio && avformat_open_input(&d->in, job.input.toUtf8().constData(), nullptr, nullptr) >= 0
+    if (job.audioTrack >= 0 && avformat_open_input(&d->in, job.input.toUtf8().constData(), nullptr, nullptr) >= 0
             && avformat_find_stream_info(d->in, nullptr) >= 0) {
-        d->audioIndex = av_find_best_stream(d->in, AVMEDIA_TYPE_AUDIO, -1, -1, nullptr, 0);
+        int track = 0;
+        for (unsigned i = 0; i < d->in->nb_streams && d->audioIndex < 0; ++i)
+            if (d->in->streams[i]->codecpar->codec_type == AVMEDIA_TYPE_AUDIO && track++ == job.audioTrack)
+                d->audioIndex = int(i);
         if (d->audioIndex >= 0) {
             const auto from = d->in->streams[d->audioIndex];
             for (unsigned i = 0; i < d->in->nb_streams; ++i)
                 if (int(i) != d->audioIndex)
                     d->in->streams[i]->discard = AVDISCARD_ALL;
             d->audio = avformat_new_stream(d->out, nullptr);
-            avcodec_parameters_copy(d->audio->codecpar, from->codecpar);
-            d->audio->codecpar->codec_tag = 0;
-            d->audio->time_base = from->time_base;
+            const bool copy = job.audioFilter.isEmpty()
+                    && avformat_query_codec(d->out->oformat, from->codecpar->codec_id, FF_COMPLIANCE_NORMAL) == 1;
+            if (copy) {
+                avcodec_parameters_copy(d->audio->codecpar, from->codecpar);
+                d->audio->codecpar->codec_tag = 0;
+                d->audio->time_base = from->time_base;
+            } else {
+                e = d->openAudio(job.audioFilter);
+                if (e < 0)
+                    return "The sound can't be processed: "_a % avError(e);
+                avcodec_parameters_from_context(d->audio->codecpar, d->audioEncoder);
+                d->audio->time_base = d->audioEncoder->time_base;
+            }
             d->audioDone = false;
             if (job.start > 0) {
                 const auto base = d->in->start_time != AV_NOPTS_VALUE ? d->in->start_time : 0;

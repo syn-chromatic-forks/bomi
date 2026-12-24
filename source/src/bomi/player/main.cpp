@@ -101,8 +101,8 @@ int main(int argc, char **argv) {
     }
     warmUpOpenGLDriver();
 #endif
-    if (argc > 1 && !qstrcmp(argv[1], "--export-test")) // see EXPORT_TEST.bat
-        return exportTestMain(argc, argv);
+    if (argc > 1 && (!qstrcmp(argv[1], "--export") || !qstrcmp(argv[1], "--export-preview")))
+        return exportMain(argc, argv);
     QApplication::setAttribute(Qt::AA_X11InitThreads);
     QApplication::setOrganizationName(u"xylosper"_q);
     QApplication::setOrganizationDomain(u"xylosper.net"_q);

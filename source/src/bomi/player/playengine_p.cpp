@@ -2,6 +2,7 @@
 #include "os/gpuinfo.hpp"
 #include "misc/addons.hpp"
 #include "video/upscalershaders.hpp"
+#include "video/framegen.hpp"
 #include <QLockFile>
 #include <QDateTime>
 #include <QTimer>
@@ -279,24 +280,6 @@ static auto writeShaderFile(const char *tag, const QByteArray &text, const char 
     return QDir::toNativeSeparators(path).toUtf8();
 }
 
-// Same function for the background engine build and for playback, so both ask vs-mlrt for the same engine
-auto PlayEngine::Data::trtHelper(const QString &vsDir, int model, double scale) -> QByteArray
-{
-    const QByteArray dir = vsDir.toUtf8();
-    return "import vapoursynth as vs\n"
-        "def bomi_trt_rife(clip, multi):\n"
-        "    import sys\n"
-        "    core = vs.core\n"
-        "    p = r'" + dir + "\\vs-plugins'\n"
-        "    for q in (p, p + r'\\pylibs'):\n"            // vsmlrt.py, and onnx for the fp16 engine build
-        "        if q not in sys.path:\n            sys.path.append(q)\n"
-        "    if not hasattr(core, 'trt'):\n        core.std.LoadPlugin(path=p + r'\\vstrt.dll')\n"
-        "    import vsmlrt\n"
-        "    be = vsmlrt.Backend.TRT(fp16=True, num_streams=2, output_format=1, engine_folder=r'" + dir + "\\trt-engines')\n"
-        "    return vsmlrt.RIFE(clip, multi=multi, scale=" + QByteArray::number(scale) + ", model=" + QByteArray::number(model)
-        + ", backend=be, video_player=True)\n";
-}
-
 // Poll (cheaply) for an engine built by another bomi process; switch the script over only once it exists
 auto PlayEngine::Data::waitTrt(const QString &marker) -> void
 {
@@ -333,19 +316,7 @@ auto PlayEngine::Data::startTrtBuild(const QString &vsDir, const QString &key, c
         return false;
     }
     trtLock = lock;
-    const QByteArray py = trtHelper(vsDir, model, scale)
-        + "core = vs.core\n"
-          "clip = core.std.BlankClip(width=" + QByteArray::number(w) + ", height=" + QByteArray::number(h)
-        + ", format=vs.RGBH, length=8, fpsnum=24, fpsden=1)\n"
-          "out = bomi_trt_rife(clip, 2)\n"
-          "out.get_frame(1)\n"
-          "open(r'" + marker.toUtf8() + "', 'w').write('ok')\n"
-          "import glob, os\n" // the fp16 onnx copies are only needed while an engine is being built
-          "for f in glob.glob(r'" + eng.toUtf8() + "\\*.engine.onnx'):\n"
-          "    e = f[:-5]\n"
-          "    if os.path.exists(e) and os.path.getsize(e) >= 1024:\n"
-          "        os.remove(f)\n"
-          "print('bomi: engine ready')\n";
+    const QByteArray py = trtBuildScript(vsDir, model, scale, w, h, marker);
     const QString script = QString::fromUtf8(writeShaderFile("trtbuild", py, ".py"));
     trtBuild = new QProcess;
     trtBuildKey = key;
@@ -417,22 +388,11 @@ auto PlayEngine::Data::updateFrameGen() -> void
     }
     // RIFE on TensorRT (vs-mlrt). An engine is built once per model/size by a background python process;
     // until it is ready (or if it fails) the Vulkan RIFE above is used.
-    static const int trtIds[] = {46, 4221, 4251, 425, 426};
-    static const char *const trtNames[] = {"v4.6", "v4.22 lite", "v4.25 lite", "v4.25", "v4.26"};
-    const int model = trtIds[qBound(0, frameGenTrtModel, 4)];
     bool useTrt = false;
-    double trtScale = 1.0;
-    int padW = 0, padH = 0;
+    const auto plan = TrtPlan::make(frameGenTrtModel, frameGenMotion, videoW, videoH);
+    const auto trtName = TrtPlan::modelName(frameGenTrtModel);
     if (frameGenBackend == 1 && addons->missingFor(1, frameGenTrtModel).isEmpty()) {
-        const bool halfMotion = frameGenMotion == 2 || (frameGenMotion == 0 && videoH >= 720);
-        trtScale = (model == 46 && halfMotion) ? 0.5 : 1.0; // RIFE >= 4.7 only supports full-res flow here
-        const int req = model == 4251 ? 128 : model == 426 ? 64 : 32;
-        const int m = int(req / trtScale);
-        padW = (m - videoW % m) % m; padH = (m - videoH % m) % m;
-        const QString key = QString::fromLatin1(trtNames[qBound(0, frameGenTrtModel, 4)]).replace(' '_q, '_'_q)
-                % '-'_q % QString::number(videoW + padW) % 'x'_q % QString::number(videoH + padH)
-                % (trtScale < 1 ? "-half"_a : "-full"_a);
-        const QString marker = vsDir % "\\trt-engines\\"_a % key % ".ok"_a;
+        const QString key = plan.key, marker = plan.marker(vsDir);
         if (frameGenGpu == 2)
             trtStatus = PlayEngine::tr("TensorRT needs the NVIDIA GPU (RIFE GPU is set to AMD), using Vulkan");
         else if (Gpu::indexOfVendor(0x10DE) < 0)
@@ -441,14 +401,14 @@ auto PlayEngine::Data::updateFrameGen() -> void
             trtStatus = PlayEngine::tr("TensorRT: waiting for video");
         else if (QFileInfo::exists(marker)) {
             useTrt = true;
-            trtStatus = PlayEngine::tr("TensorRT ready: RIFE %1, %2").arg(_L(trtNames[frameGenTrtModel]), key.section('-'_q, -2));
+            trtStatus = PlayEngine::tr("TensorRT ready: RIFE %1, %2").arg(trtName, key.section('-'_q, -2));
         } else if (trtFailed.contains(key))
             trtStatus = PlayEngine::tr("TensorRT engine build failed, using Vulkan (log: %1)").arg(QString(vsDir % "\\trt-engines\\build-"_a % key % ".log"_a));
         else {
-            const QString what = PlayEngine::tr("RIFE %1 %2x%3").arg(_L(trtNames[frameGenTrtModel])).arg(videoW + padW).arg(videoH + padH);
+            const QString what = PlayEngine::tr("RIFE %1 %2x%3").arg(trtName).arg(videoW + plan.padW).arg(videoH + plan.padH);
             if (trtBuild && trtBuildKey != key) {
                 trtStatus = PlayEngine::tr("TensorRT: %1 waits for the current engine build, using Vulkan meanwhile").arg(what);
-            } else if (trtBuild || startTrtBuild(vsDir, key, marker, model, trtScale, videoW + padW, videoH + padH)) {
+            } else if (trtBuild || startTrtBuild(vsDir, key, marker, plan.model, plan.scale, videoW + plan.padW, videoH + plan.padH)) {
                 trtStatus = PlayEngine::tr("TensorRT: building engine for %1 (a few minutes, once), using Vulkan meanwhile").arg(what);
             } else { // another bomi window is building this engine: wait for its result
                 trtStatus = PlayEngine::tr("TensorRT: %1 is being built by another bomi window, using Vulkan meanwhile").arg(what);
@@ -456,54 +416,17 @@ auto PlayEngine::Data::updateFrameGen() -> void
             }
         }
     }
-    // mpv's vapoursynth filter only feeds YUV clips, so the script converts YUV -> RGB -> RIFE -> YUV
-    QByteArray py =
-        "import os\n"
-        "from fractions import Fraction\n"
-        "import vapoursynth as vs\n"
-        "core = vs.core\n"
-        "core.num_threads = os.cpu_count() or 8\n"
-        "clip = video_in\n"
-        "src = Fraction(container_fps if container_fps and container_fps > 0 else 24000 / 1001).limit_denominator(1001)\n"
-        "clip = core.std.AssumeFPS(clip, fpsnum=src.numerator, fpsden=src.denominator)\n";
-    switch (frameGen) {
-    case 1:  py += "dst = src * 2\n"; break;
-    case 2:  py += "dst = Fraction(60)\n"; break;
-    case 4:  py += "dst = Fraction(" + QByteArray::number(frameGenFps) + ")\n"; break;
-    default: py += "dst = Fraction(display_fps if display_fps and display_fps > 0 else 60).limit_denominator(1001)\n";
-    }
-    py += "def bomi_fg(clip):\n"
-          "  try:\n" // no interpolation across scene cuts
-          "    clip = core.misc.SCDetect(clip, threshold=0.12)\n"
-          "    sc = True\n"
-          "  except (AttributeError, vs.Error):\n"
-          "    sc = False\n"
-          "  mat = '709' if clip.height > 576 else '170m'\n"
-          // 4:4:4 out: no CPU chroma downsample (mpv's GPU renderer takes it as is);
-          // before RTX VSR keep the source format so the D3D11 upload stays NV12
-        + QByteArray(upscaler == 13 ? "  fmt = clip.format.id\n"
-                                    : "  fmt = core.query_video_format(vs.YUV, clip.format.sample_type, clip.format.bits_per_sample, 0, 0).id\n");
-    if (useTrt) {
-        py = trtHelper(vsDir, model, trtScale) + py; // defines bomi_trt_rife()
-        py += "  pw, ph = " + QByteArray::number(padW) + ", " + QByteArray::number(padH) + "\n" // TensorRT needs mod-32/64/128 sizes
-              "  if pw or ph:\n      clip = core.std.AddBorders(clip, right=pw, bottom=ph)\n"
-              "  rgb = core.resize.Bilinear(clip, format=vs.RGBH, matrix_in_s=mat)\n"
-              "  rgb = bomi_trt_rife(rgb, dst / src)\n"
-              "  out = core.resize.Bilinear(rgb, format=fmt, matrix_s=mat, dither_type='none')\n"
-              "  if pw or ph:\n      out = core.std.Crop(out, right=pw, bottom=ph)\n";
-    } else {
-        // half-resolution flow (~2x faster): always, never, or auto from 720p
-        const QByteArray uhd = frameGenMotion == 2 ? ", uhd=True" : frameGenMotion == 1 ? "" : ", uhd=clip.height >= 720";
-        py += "  if not hasattr(core, 'rife'):\n"
-              "    core.std.LoadPlugin(path=r'" + vsDir.toUtf8() + "\\vs-plugins\\librife_windows_x86-64.dll')\n"
-              "  rgb = core.resize.Bilinear(clip, format=vs.RGBS, matrix_in_s=mat)\n"
-              // gpu_thread 4: overlap upload/inference/download so the GPU never waits on copies
-              "  rgb = core.rife.RIFE(rgb, model=23, fps_num=dst.numerator, fps_den=dst.denominator, sc=sc, gpu_thread=4"
-            + uhd + gpuArg + ")\n"
-              "  out = core.resize.Bilinear(rgb, format=fmt, matrix_s=mat, dither_type='none')\n";
-    }
-    py += "  return out\n";
-    py += "(bomi_fg(clip) if dst > src else clip).set_output()\n";
+    FrameGenParams params;
+    params.vsDir = vsDir;
+    params.target = frameGen == 1 ? "src * 2"_b : frameGen == 2 ? "Fraction(60)"_b
+                  : frameGen == 4 ? "Fraction(" + QByteArray::number(frameGenFps) + ')'
+                  : "Fraction(display_fps if display_fps and display_fps > 0 else 60).limit_denominator(1001)"_b;
+    params.keepFormat = upscaler == 13;
+    params.trt = useTrt;
+    params.plan = plan;
+    params.motion = frameGenMotion;
+    params.gpuArg = gpuArg;
+    const auto py = frameGenScript(params);
     updateVideoSync();
     vp->setFrameGenScript(writeShaderFile("framegen", py, ".vpy"));
 }

@@ -123,7 +123,6 @@ struct PlayEngine::Data {
     auto updateVideoSync() -> void;
     auto cleanTemp(bool ownOnly) -> void;
     auto queueNextFile(const Mrl &next, bool tryResume) -> void;
-    auto trtHelper(const QString &vsDir, int model, double scale) -> QByteArray;
     auto startTrtBuild(const QString &vsDir, const QString &key, const QString &marker,
                        int model, double scale, int w, int h) -> bool;
     auto waitTrt(const QString &marker) -> void;

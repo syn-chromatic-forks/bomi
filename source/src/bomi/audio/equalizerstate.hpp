@@ -20,6 +20,7 @@ public:
     auto preset() const -> QString;
     auto isModified() const -> bool;
     auto isEnabled() const -> bool;
+    auto gains(const QString &key) const -> AudioEqualizer;
     auto userPresets() const -> QStringList;    // names, sorted
 
     auto setEnabled(bool on) -> void;

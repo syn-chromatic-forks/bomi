@@ -1,4 +1,5 @@
 #include "audiocontroller.hpp"
+#include "audiofilters.hpp"
 #include "audioformat.hpp"
 #include "audioequalizer.hpp"
 #include "audionormalizeroption.hpp"
@@ -93,29 +94,15 @@ auto AudioController::filterChain(bool tempoScaler, bool normalizer, ChannelLayo
         fs.push_back(pan);
     if (normalizer) {
         const auto &o = d->normalizerOption;
-        const int f = qBound(10, qRound(o.chunk_sec * 1000), 8000);
-        const int g = qBound(3, o.smoothing | 1, 301);
         const auto astats = "lavfi=[astats=metadata=1:reset=1:measure_perchannel=none:measure_overall=RMS_level]"_b;
         fs.push_back("@bomigainin:" + astats);
-        fs.push_back("lavfi=[dynaudnorm=f=" + QByteArray::number(f) + ":g=" + QByteArray::number(g)
-                     + ":p=" + num(qBound(0.0, o.target, 1.0)) + ":m=" + num(qBound(1.0, o.max, 100.0))
-                     + ":r=" + num(o.use_rms ? qBound(0.0, o.target, 1.0) : 0.0) + ']');
+        fs.push_back("lavfi=[" + normalizerFilter(o) + ']');
         fs.push_back("@bomigainout:" + astats);
     }
-    if (d->eqEnabled && !d->eq.isZero()) {
-        QByteArray eq;
-        for (int i = 0; i < d->eq.size(); ++i) {
-            const auto db = qBound(d->eq.min(), d->eq[i], d->eq.max());
-            if (qFuzzyIsNull(db))
-                continue;
-            if (!eq.isEmpty()) eq += ',';
-            eq += "equalizer=f=" + num(AudioEqualizer::freqeuncy(i)) + ":t=o:w=1:g=" + num(db);
-        }
-        QByteArray gain; // as much down as the equalizer boosts
-        if (d->eqAutoGain && d->eq.peak() > 0.05)
-            gain = "volume=-" + num(d->eq.peak()) + "dB,";
+    if (d->eqEnabled) {
+        const auto eq = equalizerFilter(d->eq, d->eqAutoGain);
         if (!eq.isEmpty())
-            fs.push_back("lavfi=[aformat=sample_fmts=fltp," + gain + eq + ']'); // float: 16 bit audio would clip in here
+            fs.push_back("lavfi=[" + eq + ']');
     }
     if (d->softClip)
         fs.push_back("lavfi=[asoftclip=type=tanh]"_b);

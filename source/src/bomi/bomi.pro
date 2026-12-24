@@ -83,7 +83,14 @@ HEADERS += \
     os/gpuinfo.hpp \
     misc/addons.hpp \
     export/exporter.hpp \
+    video/colorgrade.hpp \
+    video/framegen.hpp \
+    audio/audiofilters.hpp \
+    export/exportsettings.hpp \
+    dialog/exportdialog.hpp \
+    dialog/exportpreview.hpp \
     export/encoder.hpp \
+    export/glutil.hpp \
     video/upscalershaders.hpp \
     misc/job.hpp \
     dialog/updatedialog.hpp \
@@ -480,8 +487,13 @@ SOURCES += \
     os/gpuinfo.cpp \
     misc/addons.cpp \
     export/exporter.cpp \
+    video/colorgrade.cpp \
+    video/framegen.cpp \
+    export/worker.cpp \
+    export/exportsettings.cpp \
+    dialog/exportdialog.cpp \
+    dialog/exportpreview.cpp \
     export/encoder.cpp \
-    export/exporttest.cpp \
     misc/job.cpp \
     dialog/updatedialog.cpp \
     misc/apptheme.cpp \

@@ -1,5 +1,6 @@
 #include "exporter.hpp"
 #include "encoder.hpp"
+#include "glutil.hpp"
 #include <QElapsedTimer>
 #include <QOffscreenSurface>
 #include <QOpenGLContext>
@@ -39,39 +40,36 @@ void main() {
 const char *const FragmentCode = R"(#version 130
 uniform sampler2D src;
 uniform vec2 size;
+uniform float ss;
 out vec4 result;
+vec3 pick(vec2 p) { // p: in pixels of the exported video
+    if (ss < 1.01)
+        return clamp(textureLod(src, p / size, 0.0).rgb, 0.0, 1.0);
+    int n = int(ceil(ss));
+    vec3 sum = vec3(0.0);
+    for (int y = 0; y < n; ++y)
+        for (int x = 0; x < n; ++x)
+            sum += textureLod(src, (p + (vec2(x, y) + 0.5) / float(n) - 0.5) / size, 0.0).rgb;
+    return clamp(sum / float(n * n), 0.0, 1.0);
+}
 const vec3 W = vec3(0.2126, 0.7152, 0.0722);
 void main() {
     ivec2 at = ivec2(gl_FragCoord.xy);
     int h = int(size.y);
     float v;
     if (at.y < h) {
-        vec3 c = clamp(texelFetch(src, at, 0).rgb, 0.0, 1.0);
+        vec3 c = pick(vec2(at) + 0.5);
         v = (16.0 + 219.0 * dot(c, W)) / 255.0;
     } else {
         // two linear samples: weights 1 2 1 across, 1 1 down, which is where players expect the color to be
         vec2 p = vec2(float(at.x / 2 * 2), float((at.y - h) * 2 + 1));
-        vec3 c = 0.5 * (textureLod(src, p / size, 0.0).rgb + textureLod(src, (p + vec2(1.0, 0.0)) / size, 0.0).rgb);
-        c = clamp(c, 0.0, 1.0);
+        vec3 c = 0.5 * (pick(p) + pick(p + vec2(1.0, 0.0)));
         float y = dot(c, W);
         float d = (at.x % 2) == 0 ? (c.b - y) / 1.8556 : (c.r - y) / 1.5748;
         v = (128.0 + 224.0 * d) / 255.0;
     }
     result = vec4(v);
 })";
-
-struct Wakeup {
-    std::mutex mutex;
-    std::condition_variable cond;
-    bool set = false;
-    auto raise() -> void { { std::lock_guard<std::mutex> l(mutex); set = true; } cond.notify_one(); }
-    auto wait(int ms) -> void
-    {
-        std::unique_lock<std::mutex> l(mutex);
-        cond.wait_for(l, std::chrono::milliseconds(ms), [this] () { return set; });
-        set = false;
-    }
-};
 
 // Frames on their way from the graphics card. Reading one back takes a while, so several are under way at once.
 class Readback {
@@ -135,31 +133,6 @@ private:
     int m_first = 0, m_used = 0;
 };
 
-struct Target { GLuint texture = 0, fbo = 0; };
-
-auto makeTarget(QOpenGLExtraFunctions *f, int w, int h, GLenum internal, GLenum format, GLenum type) -> Target
-{
-    Target t;
-    f->glGenTextures(1, &t.texture);
-    f->glBindTexture(GL_TEXTURE_2D, t.texture);
-    f->glTexImage2D(GL_TEXTURE_2D, 0, internal, w, h, 0, format, type, nullptr);
-    f->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    f->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    f->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    f->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    f->glBindTexture(GL_TEXTURE_2D, 0);
-    f->glGenFramebuffers(1, &t.fbo);
-    f->glBindFramebuffer(GL_FRAMEBUFFER, t.fbo);
-    f->glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t.texture, 0);
-    f->glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    return t;
-}
-
-auto getProcAddress(void *, const char *name) -> void*
-{
-    return reinterpret_cast<void*>(QOpenGLContext::currentContext()->getProcAddress(name));
-}
-
 // all resources of one export; the destructor releases them in the right order
 struct Session {
     QOffscreenSurface surface;
@@ -204,14 +177,10 @@ auto Exporter::run(const ExportJob &job, const std::function<bool(double, int)> 
     ExportStats stats;
     const auto fail = [&] (const QString &error) { stats.error = error; return stats; };
 
-    const auto info = Encoder::probe(job.input);
-    if (!info.error.isEmpty())
-        return fail(info.error);
-    auto size = job.size;
+    const QSize size(job.size.width() & ~1, job.size.height() & ~1); // video formats need even sizes
     if (size.isEmpty())
-        size = QSize(qRound(info.size.width() * job.scale), qRound(info.size.height() * job.scale));
-    size = QSize(size.width() & ~1, size.height() & ~1); // video formats need even sizes
-    stats.size = size;
+        return fail(u"The size of the video is not valid"_q);
+    const QSize large(qRound(size.width() * job.supersample), qRound(size.height() * job.supersample));
 
     Session s;
     s.surface.create();
@@ -221,7 +190,7 @@ auto Exporter::run(const ExportJob &job, const std::function<bool(double, int)> 
     stats.gpu = QString::fromLatin1(reinterpret_cast<const char*>(f->glGetString(GL_RENDERER)));
     GLint maxSize = 0;
     f->glGetIntegerv(GL_MAX_TEXTURE_SIZE, &maxSize);
-    if (size.width() > maxSize || size.height() * 3 / 2 > maxSize)
+    if (qMax(large.width(), large.height()) > maxSize || size.height() * 3 / 2 > maxSize)
         return fail(u"The video is too large for the graphics card"_q);
 
     // ---- mpv ----
@@ -229,9 +198,9 @@ auto Exporter::run(const ExportJob &job, const std::function<bool(double, int)> 
     if (!s.mpv)
         return fail(u"mpv could not be started"_q);
     QMap<QByteArray, QByteArray> options {
-        { "vo", "libmpv" }, { "aid", "no" }, { "sid", "no" }, { "osd-level", "0" }, { "config", "no" },
+        { "vo", "libmpv" }, { "aid", "no" }, { "keepaspect", "no" }, { "sub-auto", "no" }, { "osd-level", "0" }, { "config", "no" },
         { "untimed", "yes" }, { "framedrop", "no" }, { "video-sync", "audio" }, { "hr-seek", "yes" },
-        { "hwdec", "no" }, { "vd-queue-enable", "yes" }, { "vd-queue-max-samples", "24" }, { "vd-queue-max-bytes", "1GiB" },
+        { "vd-queue-enable", "yes" }, { "vd-queue-max-samples", "24" }, { "vd-queue-max-bytes", "1GiB" },
         { "demuxer-max-bytes", "256MiB" }, { "target-prim", "bt.709" }, { "target-trc", "bt.1886" },
         { "dither-depth", "no" }, { "gpu-shader-cache", "yes" },
         { "gpu-shader-cache-dir", QDir::tempPath().toUtf8() + "/bomi-shaders" },
@@ -264,7 +233,7 @@ auto Exporter::run(const ExportJob &job, const std::function<bool(double, int)> 
 
     // ---- graphics card -> encoder ----
     const int w = size.width(), h = size.height();
-    s.rgb = makeTarget(f, w, h, Rgba16f, GL_RGBA, GL_FLOAT);
+    s.rgb = makeTarget(f, large.width(), large.height(), Rgba16f, GL_RGBA, GL_FLOAT);
     s.nv12 = makeTarget(f, w, h * 3 / 2, R8, Red, GL_UNSIGNED_BYTE);
     s.shader.reset(new QOpenGLShaderProgram);
     if (!s.shader->addShaderFromSourceCode(QOpenGLShader::Vertex, VertexCode)
@@ -274,7 +243,7 @@ auto Exporter::run(const ExportJob &job, const std::function<bool(double, int)> 
     s.vao->create();
     s.readback.reset(new Readback(f, size));
     s.encoder.reset(new Encoder);
-    const auto error = s.encoder->open(job, info, size, QString::fromLatin1(
+    const auto error = s.encoder->open(job, size, QString::fromLatin1(
                                            reinterpret_cast<const char*>(f->glGetString(GL_VENDOR))));
     if (!error.isEmpty())
         return fail(error);
@@ -305,7 +274,7 @@ auto Exporter::run(const ExportJob &job, const std::function<bool(double, int)> 
                     && bomi_mpv_next_pts(s.render, &pts) && pts > lastPts;
             stats.waitSource += part.nsecsElapsed() * 1e-6;
             part.restart();
-            mpv_opengl_fbo fbo { int(s.rgb.fbo), w, h, int(Rgba16f) };
+            mpv_opengl_fbo fbo { int(s.rgb.fbo), large.width(), large.height(), int(Rgba16f) };
             int flip = 0, block = 0;
             mpv_render_param frame[] = {
                 { MPV_RENDER_PARAM_OPENGL_FBO, &fbo },
@@ -325,6 +294,7 @@ auto Exporter::run(const ExportJob &job, const std::function<bool(double, int)> 
                 s.shader->bind();
                 s.shader->setUniformValue("src", 0);
                 s.shader->setUniformValue("size", QVector2D(w, h));
+                s.shader->setUniformValue("ss", float(job.supersample));
                 s.vao->bind();
                 f->glDrawArrays(GL_TRIANGLES, 0, 3);
                 s.vao->release();
@@ -337,7 +307,7 @@ auto Exporter::run(const ExportJob &job, const std::function<bool(double, int)> 
                 f->glBindTexture(GL_TEXTURE_2D, 0);
                 f->glBindFramebuffer(GL_FRAMEBUFFER, 0);
                 ++stats.frames;
-                if (progress && !progress(pts, stats.frames))
+                if (progress && !progress(pts - job.start, stats.frames))
                     canceled = true;
             }
             part.restart();
@@ -358,16 +328,66 @@ auto Exporter::run(const ExportJob &job, const std::function<bool(double, int)> 
                 done = true;
         }
     }
-    while (!canceled && !s.readback->isEmpty())
+    while (!s.readback->isEmpty() && !canceled)
         if (!encode())
             return fail(s.encoder->error());
+    if (canceled)
+        return fail(u"canceled"_q);
     if (!stats.frames)
         return fail(u"No frames were rendered"_q);
     if (!s.encoder->finish())
         return fail(s.encoder->error());
     stats.seconds = total.nsecsElapsed() * 1e-9;
-    stats.videoSeconds = lastPts - job.start;
     for (auto v : { &stats.waitSource, &stats.render, &stats.waitGpu, &stats.copy, &stats.waitEncoder })
         *v /= stats.frames;
     return stats;
+}
+
+auto toJson(const MpvOptions &options) -> QJsonObject
+{
+    QJsonObject json;
+    for (auto it = options.begin(); it != options.end(); ++it)
+        json[QString::fromUtf8(it.key())] = QString::fromUtf8(it.value());
+    return json;
+}
+
+auto mpvOptionsFromJson(const QJsonObject &json) -> MpvOptions
+{
+    MpvOptions options;
+    for (auto it = json.begin(); it != json.end(); ++it)
+        options[it.key().toUtf8()] = it.value().toString().toUtf8();
+    return options;
+}
+
+auto ExportJob::toJson() const -> QJsonObject
+{
+    return {
+        { u"input"_q, input }, { u"output"_q, output }, { u"start"_q, start }, { u"end"_q, end },
+        { u"width"_q, size.width() }, { u"height"_q, size.height() }, { u"supersample"_q, supersample },
+        { u"mpv"_q, ::toJson(mpv) }, { u"encoder"_q, encoder }, { u"quality"_q, quality }, { u"fps"_q, fps },
+        { u"audio_track"_q, audioTrack }, { u"audio_filter"_q, QString::fromUtf8(audioFilter) },
+        { u"runtime"_q, runtimeDir }, { u"engine_marker"_q, engineMarker },
+        { u"engine_script"_q, QString::fromUtf8(engineScript) },
+    };
+}
+
+auto ExportJob::fromJson(const QJsonObject &json) -> ExportJob
+{
+    ExportJob job;
+    job.input = json[u"input"_q].toString();
+    job.output = json[u"output"_q].toString();
+    job.start = json[u"start"_q].toDouble();
+    job.end = json[u"end"_q].toDouble();
+    job.size = QSize(json[u"width"_q].toInt(), json[u"height"_q].toInt());
+    job.supersample = qBound(1.0, json[u"supersample"_q].toDouble(1), 4.0);
+    job.mpv = mpvOptionsFromJson(json[u"mpv"_q].toObject());
+    job.encoder = json[u"encoder"_q].toString();
+    job.quality = json[u"quality"_q].toInt(20);
+    job.fps = json[u"fps"_q].toDouble();
+    job.audioTrack = json[u"audio_track"_q].toInt();
+    job.audioFilter = json[u"audio_filter"_q].toString().toUtf8();
+    job.runtimeDir = json[u"runtime"_q].toString();
+    job.engineMarker = json[u"engine_marker"_q].toString();
+    job.engineScript = json[u"engine_script"_q].toString().toUtf8();
+    return job;
 }
