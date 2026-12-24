@@ -332,7 +332,7 @@ App::~App() {
 
 auto App::version() -> const char*
 {
-    return "2.2.3";
+    return "2.2.4";
 }
 
 auto _CommonExtList(ExtTypes ext) -> QStringList;

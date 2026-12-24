@@ -32,7 +32,7 @@ Bomi continues [bylee20/bomi](https://github.com/bylee20/bomi), which stopped wi
 3. Start `bomi.exe` and drop a video on it. **Right-click** opens the menu with everything in it.
 
 > [!TIP]
-> To update, use right-click > **Help > Check for Updates...** It keeps your settings and downloads.
+> To update, use right-click > **Check for Updates...** It keeps your settings and downloads.
 > Bomi never checks by itself.
 
 ## Features
@@ -67,7 +67,7 @@ languages you want to see more results for them. OpenSubtitles.com allows 5 down
 
 ## Export a video
 
-Right-click > **Video > Export Video...** makes a new file from the open video. It starts with the settings you are
+Right-click > **Export Video...** makes a new file from the open video. It starts with the settings you are
 watching with, and changes there don't affect the player.
 
 - **Preview:** drag the line to compare before and after. Wheel to zoom, drag to move, double-click for the whole picture.

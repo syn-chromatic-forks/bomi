@@ -136,6 +136,25 @@ public:
         }
         p->restore();
     }
+    // Fusion's line between menu items is darker than the menu, which can't be seen
+    static bool isMenuLine(const QStyleOption *o)
+    {
+        const auto item = qstyleoption_cast<const QStyleOptionMenuItem*>(o);
+        return item && item->menuItemType == QStyleOptionMenuItem::Separator && item->text.isEmpty();
+    }
+    QSize sizeFromContents(ContentsType ct, const QStyleOption *o, const QSize &size, const QWidget *w) const final
+    {
+        auto s = QProxyStyle::sizeFromContents(ct, o, size, w);
+        if (ct == CT_MenuItem && isMenuLine(o))
+            s.setHeight(9);
+        return s;
+    }
+    void drawControl(ControlElement ce, const QStyleOption *o, QPainter *p, const QWidget *w) const final
+    {
+        if (ce != CE_MenuItem || !isMenuLine(o))
+            return QProxyStyle::drawControl(ce, o, p, w);
+        p->fillRect(QRect(o->rect.left() + 6, o->rect.center().y(), o->rect.width() - 12, 1), QColor(0x55, 0x55, 0x55));
+    }
     void drawComplexControl(ComplexControl cc, const QStyleOptionComplex *o, QPainter *p, const QWidget *w) const final
     {
         const auto s = qstyleoption_cast<const QStyleOptionSlider*>(o);
