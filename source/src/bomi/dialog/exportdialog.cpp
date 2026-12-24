@@ -421,7 +421,8 @@ struct ExportDialog::Data {
     {
         if (json.contains(u"stage"_q)) {
             const bool engine = json[u"stage"_q].toString() == "engine"_a;
-            detail->setText(engine ? tr("Preparing TensorRT for this video size. This takes a few minutes, but only once.") : tr("Starting..."));
+            detail->setText(engine ? tr("Preparing TensorRT for this video size. This takes a few minutes, but only once.")
+                                   : tr("Starting: %1...").arg(json[u"step"_q].toString()));
             clock.start();
             pausedMs = 0;
         } else if (json.contains(u"error"_q))

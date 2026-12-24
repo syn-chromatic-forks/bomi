@@ -29,6 +29,31 @@ auto send(const QJsonObject &json) -> void
 
 auto readLine() -> QByteArray // empty: the window is gone
 {
+#ifdef Q_OS_WIN
+    // Never wait inside a read: Windows then blocks everyone else who only looks at this pipe, and many DLLs do that
+    // while they are loaded (graphics drivers, Python).
+    static QByteArray buffer;
+    const auto in = GetStdHandle(STD_INPUT_HANDLE);
+    for (;;) {
+        const int end = buffer.indexOf('\n');
+        if (end >= 0) {
+            const auto line = buffer.left(end + 1);
+            buffer.remove(0, end + 1);
+            return line;
+        }
+        DWORD available = 0, got = 0;
+        if (!PeekNamedPipe(in, nullptr, 0, nullptr, &available, nullptr))
+            return QByteArray();
+        if (!available) {
+            Sleep(5);
+            continue;
+        }
+        QByteArray part(int(available), Qt::Uninitialized);
+        if (!ReadFile(in, part.data(), available, &got, nullptr) || !got)
+            return QByteArray();
+        buffer += part.left(int(got));
+    }
+#else
     QByteArray line;
     char part[4096];
     while (fgets(part, sizeof(part), stdin)) {
@@ -37,6 +62,7 @@ auto readLine() -> QByteArray // empty: the window is gone
             break;
     }
     return line;
+#endif
 }
 
 auto activateRuntime(const QString &dir) -> void
@@ -51,6 +77,12 @@ auto activateRuntime(const QString &dir) -> void
     Q_UNUSED(dir);
 #endif
 }
+
+} // namespace
+
+auto exportStep(const char *step) -> void { send({ { u"stage"_q, u"start"_q }, { u"step"_q, QString::fromLatin1(step) } }); }
+
+namespace {
 
 // TensorRT needs an engine for each video size. The player builds it the same way in the background.
 auto buildEngine(const ExportJob &job, const std::function<bool()> &isCanceled) -> QString
@@ -126,7 +158,6 @@ auto runExport(const QString &path) -> int
     ExportStats stats;
     if (error.isEmpty()) {
         activateRuntime(job.runtimeDir);
-        send({ { u"stage"_q, u"start"_q } });
         QElapsedTimer last;
         stats = Exporter::run(job, [&] (double seconds, int frames) {
             while (paused && !canceled)

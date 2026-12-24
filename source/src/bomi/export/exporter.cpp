@@ -182,6 +182,7 @@ auto Exporter::run(const ExportJob &job, const std::function<bool(double, int)> 
         return fail(u"The size of the video is not valid"_q);
     const QSize large(qRound(size.width() * job.supersample), qRound(size.height() * job.supersample));
 
+    exportStep("graphics card");
     Session s;
     s.surface.create();
     if (!s.gl.create() || !s.gl.makeCurrent(&s.surface))
@@ -194,6 +195,7 @@ auto Exporter::run(const ExportJob &job, const std::function<bool(double, int)> 
         return fail(u"The video is too large for the graphics card"_q);
 
     // ---- mpv ----
+    exportStep("mpv");
     s.mpv = mpv_create();
     if (!s.mpv)
         return fail(u"mpv could not be started"_q);
@@ -242,6 +244,7 @@ auto Exporter::run(const ExportJob &job, const std::function<bool(double, int)> 
     s.vao.reset(new QOpenGLVertexArrayObject);
     s.vao->create();
     s.readback.reset(new Readback(f, size));
+    exportStep("encoder");
     s.encoder.reset(new Encoder);
     const auto error = s.encoder->open(job, size, QString::fromLatin1(
                                            reinterpret_cast<const char*>(f->glGetString(GL_VENDOR))));
@@ -249,6 +252,7 @@ auto Exporter::run(const ExportJob &job, const std::function<bool(double, int)> 
         return fail(error);
     stats.encoder = s.encoder->name();
 
+    exportStep("first frame");
     const auto path = job.input.toUtf8();
     const char *load[] = { "loadfile", path.constData(), nullptr };
     if (mpv_command(s.mpv, load) < 0)

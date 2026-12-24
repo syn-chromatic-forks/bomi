@@ -49,4 +49,7 @@ auto exportMain(int argc, char **argv) -> int;
 auto toJson(const MpvOptions &options) -> QJsonObject;
 auto mpvOptionsFromJson(const QJsonObject &json) -> MpvOptions;
 
+// tells the window what is being prepared (worker.cpp)
+auto exportStep(const char *step) -> void;
+
 #endif // EXPORTER_HPP
