@@ -157,6 +157,8 @@ auto ExportOptions::make(const ExportSettings &s, const Encoder::Input &source, 
     o["vf"] = filters.join(',');
     o["hwdec"] = rtx ? (rife ? "nvdec-copy,d3d11va-copy" : "d3d11va,d3d11va-copy")
                : rife ? "nvdec-copy,d3d11va-copy,dxva2-copy" : "nvdec,dxva2,d3d11va-copy";
+    if (!preview && rtx && !rife) // decoding in another thread can lock up NVIDIA's driver when RTX Video starts
+        o["vd-queue-enable"] = "no";
     if (!preview) // frames that stay on the graphics card: there are only a few of them
         o["vd-queue-max-samples"] = rife ? "24" : "4";
     return o;

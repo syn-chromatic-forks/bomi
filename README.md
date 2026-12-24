@@ -46,7 +46,6 @@ Right-click > **Export Video...** makes a new file from the open video. It start
 with; changes there don't affect the player. While it exports, the player gives the graphics card free.
 
 - **Preview:** wheel to zoom, drag to move, double-click for the whole picture. Drag the line to compare.
-- **Test 5 seconds** shows the motion, the speed and the size before you export everything.
 - The encoder is chosen for your graphics card (NVIDIA, AMD, Intel) or the processor.
 
 ## Settings and backup

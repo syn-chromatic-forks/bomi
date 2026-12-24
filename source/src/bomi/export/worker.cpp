@@ -78,12 +78,6 @@ auto activateRuntime(const QString &dir) -> void
 #endif
 }
 
-} // namespace
-
-auto exportStep(const char *step) -> void { send({ { u"stage"_q, u"start"_q }, { u"step"_q, QString::fromLatin1(step) } }); }
-
-namespace {
-
 // TensorRT needs an engine for each video size. The player builds it the same way in the background.
 auto buildEngine(const ExportJob &job, const std::function<bool()> &isCanceled) -> QString
 {
@@ -158,6 +152,7 @@ auto runExport(const QString &path) -> int
     ExportStats stats;
     if (error.isEmpty()) {
         activateRuntime(job.runtimeDir);
+        send({ { u"stage"_q, u"start"_q } });
         QElapsedTimer last;
         stats = Exporter::run(job, [&] (double seconds, int frames) {
             while (paused && !canceled)
@@ -206,10 +201,17 @@ public:
         for (auto it = options.begin(); it != options.end(); ++it) {
             if (m_options.contains(it.key()) && m_options[it.key()] == it.value())
                 continue;
-            mpv_set_property_string(m_mpv, it.key().constData(), it.value().constData());
+            if (it.value().isEmpty() && (it.key() == "sub-files" || it.key() == "glsl-shaders")) {
+                const char *clear[] = { "change-list", it.key().constData(), "clr", "", nullptr };
+                mpv_command(m_mpv, clear);
+            } else
+                mpv_set_property_string(m_mpv, it.key().constData(), it.value().constData());
             changed = true;
+            if (it.key() == "sub-files") // only read when a file is opened
+                m_input.clear();
             // these change the frames themselves and not only how they are drawn
-            seek |= it.key() == "vf" || it.key() == "hwdec" || it.key() == "sid" || it.key() == "sub-files" || it.key() == "deinterlace";
+            seek |= it.key() == "vf" || it.key() == "hwdec" || it.key() == "sid" || it.key() == "sub-files" || it.key() == "deinterlace"
+                    || it.key() == "video-rotate" || it.key() == "video-crop";
         }
         m_options = options;
         if (m_input != input) {
@@ -275,7 +277,8 @@ private:
         };
         for (auto &map : { fixed, options })
             for (auto it = map.begin(); it != map.end(); ++it)
-                mpv_set_option_string(m_mpv, it.key().constData(), it.value().constData());
+                if (!it.value().isEmpty())
+                    mpv_set_option_string(m_mpv, it.key().constData(), it.value().constData());
         m_options = options;
         if (mpv_initialize(m_mpv) < 0)
             return false;

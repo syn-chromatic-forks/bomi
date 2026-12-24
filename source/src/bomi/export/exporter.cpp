@@ -182,7 +182,6 @@ auto Exporter::run(const ExportJob &job, const std::function<bool(double, int)> 
         return fail(u"The size of the video is not valid"_q);
     const QSize large(qRound(size.width() * job.supersample), qRound(size.height() * job.supersample));
 
-    exportStep("graphics card");
     Session s;
     s.surface.create();
     if (!s.gl.create() || !s.gl.makeCurrent(&s.surface))
@@ -195,7 +194,6 @@ auto Exporter::run(const ExportJob &job, const std::function<bool(double, int)> 
         return fail(u"The video is too large for the graphics card"_q);
 
     // ---- mpv ----
-    exportStep("mpv");
     s.mpv = mpv_create();
     if (!s.mpv)
         return fail(u"mpv could not be started"_q);
@@ -213,6 +211,8 @@ auto Exporter::run(const ExportJob &job, const std::function<bool(double, int)> 
     for (auto it = job.mpv.begin(); it != job.mpv.end(); ++it)
         options[it.key()] = it.value();
     for (auto it = options.begin(); it != options.end(); ++it) {
+        if (it.value().isEmpty()) // mpv would take it as a file without a name
+            continue;
         const int e = mpv_set_option_string(s.mpv, it.key().constData(), it.value().constData());
         if (e < 0)
             return fail("mpv option "_a % QString::fromUtf8(it.key()) % ": "_a % QString::fromLatin1(mpv_error_string(e)));
@@ -244,15 +244,16 @@ auto Exporter::run(const ExportJob &job, const std::function<bool(double, int)> 
     s.vao.reset(new QOpenGLVertexArrayObject);
     s.vao->create();
     s.readback.reset(new Readback(f, size));
-    exportStep("encoder");
-    s.encoder.reset(new Encoder);
-    const auto error = s.encoder->open(job, size, QString::fromLatin1(
-                                           reinterpret_cast<const char*>(f->glGetString(GL_VENDOR))));
-    if (!error.isEmpty())
-        return fail(error);
-    stats.encoder = s.encoder->name();
+    // opened with the first frame, after the driver has started everything that makes the frames
+    const auto openEncoder = [&] () -> QString {
+        s.encoder.reset(new Encoder);
+        const auto error = s.encoder->open(job, size, QString::fromLatin1(
+                                               reinterpret_cast<const char*>(f->glGetString(GL_VENDOR))));
+        if (error.isEmpty())
+            stats.encoder = s.encoder->name();
+        return error;
+    };
 
-    exportStep("first frame");
     const auto path = job.input.toUtf8();
     const char *load[] = { "loadfile", path.constData(), nullptr };
     if (mpv_command(s.mpv, load) < 0)
@@ -288,6 +289,11 @@ auto Exporter::run(const ExportJob &job, const std::function<bool(double, int)> 
             };
             mpv_render_context_render(s.render, frame);
             if (isNew) {
+                if (!s.encoder) {
+                    const auto error = openEncoder();
+                    if (!error.isEmpty())
+                        return fail(error);
+                }
                 lastPts = pts;
                 f->glBindFramebuffer(GL_FRAMEBUFFER, s.nv12.fbo);
                 f->glViewport(0, 0, w, h * 3 / 2);

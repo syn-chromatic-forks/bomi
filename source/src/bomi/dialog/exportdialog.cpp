@@ -69,7 +69,6 @@ struct ExportDialog::Data {
     QString subtitleFile;
     QMap<QString, QWidget*> saved;  // what a preset contains
     VideoColor playerColor;
-    double bytesPerSecond = 0;      // from the last test
 
     // ---- preview process ----
     QProcess *previewer = nullptr;
@@ -85,8 +84,8 @@ struct ExportDialog::Data {
     QProgressBar *bar = nullptr;
     QPushButton *pause = nullptr, *cancel = nullptr, *playResult = nullptr, *showResult = nullptr, *back = nullptr;
     QString part, target, error;
-    bool testing = false, paused = false, canceled = false;
-    double length = 0, estimated = 0;
+    bool paused = false, canceled = false;
+    double length = 0;
     QElapsedTimer clock;
     qint64 pausedMs = 0, pauseStart = 0;
 
@@ -215,10 +214,8 @@ struct ExportDialog::Data {
         note->setVisible(!text.isEmpty());
         const auto size = s.outputSize(source);
         const auto rate = [] (double v) { return QString::number(v, 'f', qAbs(v - qRound(v)) < 0.01 ? 0 : 2); };
-        QString line = tr("%1 x %2, %3 fps, %4").arg(size.width()).arg(size.height())
+        const QString line = tr("%1 x %2, %3 fps, %4").arg(size.width()).arg(size.height())
                 .arg(rate(s.outputFps(source)), timeText(timeline->end() - timeline->start()));
-        if (bytesPerSecond > 0)
-            line += tr(", about %1").arg(Addons::sizeText(qint64(bytesPerSecond * (timeline->end() - timeline->start()))));
         summary->setText(line);
         view->setLabels(tr("Original %1 x %2").arg(source.size.width()).arg(source.size.height()),
                         tr("Export %1 x %2").arg(size.width()).arg(size.height()));
@@ -332,7 +329,7 @@ struct ExportDialog::Data {
 
     /**************************************************************************/
 
-    auto startExport(bool test) -> void
+    auto startExport() -> void
     {
         const auto s = settings();
         bool download = false;
@@ -346,30 +343,28 @@ struct ExportDialog::Data {
             return;
         }
         const QString ext = type->currentIndex() ? u".mkv"_q : u".mp4"_q;
-        if (!test && !chooseOutput())
+        if (!chooseOutput())
             return;
-        target = test ? QDir::temp().filePath("bomi-export-test"_a % ext) : QDir::fromNativeSeparators(output->text().trimmed());
-        if (!test) {
-            const QFileInfo to(target);
-            if (target.isEmpty() || !to.isAbsolute()) {
-                MBox::warn(p, tr("Export Video"), tr("Choose where to save the file."), {BBox::Ok});
-                return;
-            }
-            if (to == QFileInfo(file)) {
-                MBox::warn(p, tr("Export Video"), tr("The export can't replace the video it is made from. Choose another name."), {BBox::Ok});
-                return;
-            }
-            const auto e = Addons::checkFolder(to.absolutePath());
-            if (!e.isEmpty()) {
-                MBox::error(p, tr("Export Video"), e, {BBox::Ok});
-                return;
-            }
+        target = QDir::fromNativeSeparators(output->text().trimmed());
+        const QFileInfo to(target);
+        if (target.isEmpty() || !to.isAbsolute()) {
+            MBox::warn(p, tr("Export Video"), tr("Choose where to save the file."), {BBox::Ok});
+            return;
+        }
+        if (to == QFileInfo(file)) {
+            MBox::warn(p, tr("Export Video"), tr("The export can't replace the video it is made from. Choose another name."), {BBox::Ok});
+            return;
+        }
+        const auto e = Addons::checkFolder(to.absolutePath());
+        if (!e.isEmpty()) {
+            MBox::error(p, tr("Export Video"), e, {BBox::Ok});
+            return;
         }
         part = target.left(target.size() - ext.size()) % ".part"_a % ext;
         auto job = options.makeJob(s, source, file);
         job.output = part;
-        job.start = test ? qMin(timeline->position(), qMax(0.0, timeline->duration() - 5)) : timeline->start();
-        const double end = test ? qMin(job.start + 5, timeline->duration()) : timeline->end();
+        job.start = timeline->start();
+        const double end = timeline->end();
         job.end = end >= timeline->duration() - 0.05 ? 0 : end;
         length = qMax(0.1, end - job.start);
         QFile f(folder.filePath(u"job.json"_q));
@@ -380,7 +375,6 @@ struct ExportDialog::Data {
         f.close();
         stopPreview();
         player.setBusy(true);
-        testing = test;
         paused = canceled = false;
         pausedMs = 0;
         error.clear();
@@ -403,7 +397,7 @@ struct ExportDialog::Data {
                 finished();
             }
         });
-        title->setText(test ? tr("Exporting 5 seconds") : tr("Exporting %1").arg(QFileInfo(target).fileName()));
+        title->setText(tr("Exporting %1").arg(QFileInfo(target).fileName()));
         detail->setText(tr("Starting..."));
         bar->setRange(0, 0);
         bar->show();
@@ -421,7 +415,7 @@ struct ExportDialog::Data {
         if (json.contains(u"stage"_q)) {
             const bool engine = json[u"stage"_q].toString() == "engine"_a;
             detail->setText(engine ? tr("Preparing TensorRT for this video size. This takes a few minutes, but only once.")
-                                   : tr("Starting: %1...").arg(json[u"step"_q].toString()));
+                                   : tr("Starting..."));
             clock.start();
             pausedMs = 0;
         } else if (json.contains(u"error"_q))
@@ -432,7 +426,7 @@ struct ExportDialog::Data {
             result = tr("%1 fps, %2x real time, on %3 with %4.")
                     .arg(json[u"frames"_q].toInt() / time, 0, 'f', 1).arg(length / time, 0, 'f', 2)
                     .arg(json[u"gpu"_q].toString(), json[u"encoder"_q].toString());
-            timings = tr("Per frame: source and frame generation %1 ms, picture %2 ms, copying %3 ms, encoder %4 ms.")
+            const auto timings = tr("Per frame: source and frame generation %1 ms, picture %2 ms, copying %3 ms, encoder %4 ms.")
                     .arg(ms("decode"), ms("render"), ms("readback"), ms("encode"));
             _Info("%% %%", result, timings);
         } else if (json.contains(u"seconds"_q) && !canceled) {
@@ -445,7 +439,7 @@ struct ExportDialog::Data {
                             .arg(done > 0 ? leftText((length - done) * elapsed / done) : QString()));
         }
     }
-    QString result, timings;
+    QString result;
     auto finished() -> void
     {
         if (!exporter)
@@ -473,17 +467,15 @@ struct ExportDialog::Data {
             return;
         }
         const auto size = QFileInfo(part).size();
-        if (testing)
-            bytesPerSecond = size / length;
         if ((QFile::exists(target) && !QFile::remove(target)) || !QFile::rename(part, target)) {
             title->setText(tr("The export is finished, but the file could not be renamed"));
             detail->setText(QDir::toNativeSeparators(part));
             return;
         }
-        title->setText(testing ? tr("The test is ready") : tr("The export is finished"));
-        detail->setText(QDir::toNativeSeparators(target) % u" ("_q % Addons::sizeText(size) % u")\n\n"_q % result % '\n'_q % timings);
+        title->setText(tr("The export is finished"));
+        detail->setText(QDir::toNativeSeparators(target) % u" ("_q % Addons::sizeText(size) % u")\n\n"_q % result);
         playResult->show();
-        showResult->setVisible(!testing);
+        showResult->show();
     }
     auto showPanel() -> void
     {
@@ -726,8 +718,6 @@ struct ExportDialog::Data {
             quality->addItem(q.first, q.second);
         quality->setCurrentIndex(1);
         quality->blockSignals(false);
-        for (auto c : { encoder, quality, upscaler, resolution, frameGen })
-            connect(c, QOverload<int>::of(&QComboBox::currentIndexChanged), p, [this] () { bytesPerSecond = 0; });
         output = new QLineEdit;
         auto browse = new QPushButton(tr("..."));
         browse->setAutoDefault(false);
@@ -780,12 +770,11 @@ ExportDialog::ExportDialog(EqualizerState *eq, const Player &player, QWidget *pa
     d->summary = new QLabel;
     d->presets = new QComboBox;
     auto save = new QPushButton(tr("Save preset...")), remove = new QPushButton(tr("Delete preset"));
-    auto test = new QPushButton(tr("Test 5 seconds")), start = new QPushButton(tr("Export"));
-    test->setToolTip(tr("Exports 5 seconds from the shown position, to see the motion, the speed and the size of the file"));
+    auto start = new QPushButton(tr("Export"));
     auto bottom = new QHBoxLayout;
     bottom->addWidget(d->summary, 1);
     bottom->addWidget(d->presets);
-    for (auto b : { save, remove, test, start }) {
+    for (auto b : { save, remove, start }) {
         b->setAutoDefault(false);
         bottom->addWidget(b);
     }
@@ -886,8 +875,7 @@ ExportDialog::ExportDialog(EqualizerState *eq, const Player &player, QWidget *pa
         d->savePresets(json);
         d->fillPresets();
     });
-    connect(test, &QPushButton::clicked, this, [=] () { d->startExport(true); });
-    connect(start, &QPushButton::clicked, this, [=] () { d->startExport(false); });
+    connect(start, &QPushButton::clicked, this, [=] () { d->startExport(); });
     connect(d->pause, &QPushButton::clicked, this, [=] () {
         if (!d->exporter)
             return;
@@ -940,7 +928,6 @@ auto ExportDialog::setSource(const QString &file, double time, int audioTrack, c
         }
         d->filling = true;
         d->file = file;
-        d->bytesPerSecond = 0;
         d->timeline->setDuration(d->source.duration);
         d->audioTrack->clear();
         d->audioTrack->addItem(tr("No sound"));
