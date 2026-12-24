@@ -17,7 +17,7 @@ auto SubtitleParser::parse(const QString &fileName,
                            const EncodingInfo &enc) -> Subtitle
 {
     QFile file(fileName);
-    if (!file.open(QFile::ReadOnly) || file.size() > (1 << 20))
+    if (!file.open(QFile::ReadOnly) || file.size() > (16 << 20))
         return Subtitle();
     QTextStream in;
     in.setDevice(&file);

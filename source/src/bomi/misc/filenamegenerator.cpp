@@ -12,7 +12,7 @@ auto get(const FileNameGenerator *g, const QString &ph) -> QString
         get[u"%YEAR_2%"_q]  = [] (const FileNameGenerator *g) { return _N(g->dateTime.date().year() % 100); };
         get[u"%MONTH%"_q]   = [] (const FileNameGenerator *g) { return _N(g->dateTime.date().month()); };
         get[u"%MONTH_0%"_q] = [] (const FileNameGenerator *g) { return n2(g->dateTime.date().month()); };
-        get[u"%MONTH_S%"_q] = [] (const FileNameGenerator *g) { return QDate::shortDayName(g->dateTime.date().month()); };
+        get[u"%MONTH_S%"_q] = [] (const FileNameGenerator *g) { return QDate::shortMonthName(g->dateTime.date().month()); };
         get[u"%MONTH_L%"_q] = [] (const FileNameGenerator *g) { return QDate::longMonthName(g->dateTime.date().month()); };
         get[u"%DAY%"_q]     = [] (const FileNameGenerator *g) { return _N(g->dateTime.date().day()); };
         get[u"%DAY_0%"_q]   = [] (const FileNameGenerator *g) { return n2(g->dateTime.date().day()); };

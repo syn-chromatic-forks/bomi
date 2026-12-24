@@ -150,7 +150,7 @@ auto MainWindow::Data::plugTrack(Menu &parent, StreamType type,
     connect(e.params(), e.params()->signal(type), p, [=] (StreamList list) {
         g->clear(); if (list.isEmpty()) return;
         for (auto it = list.begin(); it != list.end(); ++it) {
-            auto act = new QAction(it->name(), m);
+            auto act = new QAction(QString(it->name()).replace('&'_q, "&&"_a), m);
             m->insertAction(sep, act);
             g->addAction(act);
             act->setCheckable(true);
@@ -187,7 +187,7 @@ auto MainWindow::Data::plugMenu() -> void
             if (dlg->isPlaylist())
                 playlist.open(dlg->url(), dlg->encoding());
             else
-                openMrl(dlg->url().toString());
+                openMrl(Mrl(dlg->url()));
         }
     });
     auto openDisc = [this] (const QString &title, QString &device, bool dvd) {
@@ -818,7 +818,7 @@ auto MainWindow::Data::plugMenu() -> void
     connect(pl[u"append-url"_q], &QAction::triggered, p, [this] () {
         auto dlg = dialog<UrlDialog>();
         if (dlg->exec()) {
-            const Mrl mrl = dlg->url().toString();
+            const Mrl mrl(dlg->url());
             if (dlg->isPlaylist()) {
                 Playlist list;
                 list.load(mrl, dlg->encoding());

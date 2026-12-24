@@ -66,7 +66,8 @@ auto LocalConnection::runServer() -> bool
         QScopedPointer<QLocalSocket> socket(d->server.nextPendingConnection());
         if (socket) {
             while (socket->bytesAvailable() < (int)sizeof(quint32))
-                socket->waitForReadyRead();
+                if (!socket->waitForReadyRead(5000)) // the other one is gone
+                    return;
             QDataStream in(socket.data());
             QByteArray msg;
             quint32 left;

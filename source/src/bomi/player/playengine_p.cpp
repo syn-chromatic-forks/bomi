@@ -927,6 +927,8 @@ auto PlayEngine::Data::observe() -> void
             int current = -1;
             if (var.type() == QVariant::Int)
                 params.select(type, current = var.toInt());
+            else if (var.type() == QVariant::Bool) // mpv returns "no" like this
+                params.select(type, -1);
             else if (var.type() == QVariant::String) {
                 const auto id = var.toString();
                 if (id == "no"_a)

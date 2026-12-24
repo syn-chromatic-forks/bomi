@@ -40,6 +40,7 @@ Downloader::Downloader(QObject *parent)
 {
     d->p = this;
     d->nam = new QNetworkAccessManager;
+    d->nam->setRedirectPolicy(QNetworkRequest::NoLessSafeRedirectPolicy);
 }
 
 Downloader::~Downloader()
@@ -88,6 +89,7 @@ auto Downloader::type(const QUrl &url, int timeout) -> QString
     connect(&timer, &QTimer::timeout, &loop, &QEventLoop::quit);
     timer.start(timeout);
     loop.exec();
+    r->deleteLater();
     if (!timer.isActive()) {
         _Info("Timeout for fetching header from %%", url);
         return QString();

@@ -94,8 +94,13 @@ auto Playlist::load(const QString &filePath, const EncodingInfo &enc, Type type)
         return false;
     if (type == Unknown)
         type = guessType(filePath);
+    // Bomi and most others write UTF-8, whatever the encoding setting is
+    QTextCodec::ConverterState state;
+    const auto start = file.peek(1 << 20);
+    const auto text = QTextCodec::codecForMib(106)->toUnicode(start.constData(), start.size(), &state);
+    const bool utf8 = !text.isEmpty() && !state.invalidChars;
     QTextStream in(&file);
-    return load(in, enc, type, _UrlFromLocalFile(filePath));
+    return load(in, utf8 ? EncodingInfo::utf8() : enc, type, _UrlFromLocalFile(filePath));
 }
 
 auto Playlist::load(const Mrl &mrl, const EncodingInfo &enc, Type type) -> bool
@@ -129,7 +134,7 @@ auto Playlist::savePLS(QTextStream &out) const -> bool
     const int count = size();
     out << "[playlist]" << endl << "NumberOfEntries=" << count << endl << endl;
     for (int i=0; i<count; ++i)
-        out << "File" << i+1 << '=' << at(i).toString() << endl
+        out << "File" << i+1 << '=' << at(i).location() << endl
                 << "Length" << i+1 << '=' << -1 << endl << endl;
     out << "Version=2" << endl;
     return true;
@@ -140,8 +145,8 @@ auto Playlist::saveM3U(QTextStream &out) const -> bool
     const int count = size();
     out << "#EXTM3U\n";
     for (int i=0; i<count; ++i) {
-        out << "#EXTINF:" << 0 << ',' << "" << '\n';
-        out << at(i).toString() << '\n';
+        out << "#EXTINF:" << 0 << ',' << at(i).name() << '\n';
+        out << at(i).location() << '\n'; // local files as a path: other players read that too
     }
     return true;
 }
@@ -199,7 +204,7 @@ struct CueTrack {
         Mrl::CueTrack track;
         track.file = file;
         track.start = idx01;
-        if (next)
+        if (next && next->file == file) // else until the end of this file
             track.end = next->idx00 != -1 ? next->idx00 : next->idx01;
         QString name;
         if (!title.isEmpty())
@@ -239,9 +244,7 @@ auto Playlist::loadCue(QTextStream &in, const QUrl &url) -> bool
         }
         if (key == "FILE"_a) {
             m = rxFile.match(value);
-            if (!m.hasMatch())
-                return false;
-            current->file = resolve(m.captured(1), url);
+            current->file = resolve(m.hasMatch() ? m.captured(1) : value.section(' '_q, 0, -2), url);
             continue;
         }
         if (key == "INDEX"_a) {
@@ -262,9 +265,7 @@ auto Playlist::loadCue(QTextStream &in, const QUrl &url) -> bool
 #define TEST_TEXT(name, var) \
         if (key == name) { \
             m = rxText.match(value); \
-            if (!m.hasMatch()) \
-                return false; \
-            var = m.captured(1); \
+            var = m.hasMatch() ? m.captured(1) : value; \
             continue; \
         }
         TEST_TEXT("TITLE"_a, current->title);

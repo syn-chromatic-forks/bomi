@@ -123,7 +123,12 @@ auto MainWindow::Data::initTray() -> void
 
 auto MainWindow::Data::plugEngine() -> void
 {
-    connect(&e, &PlayEngine::mrlChanged, p, [=] (const Mrl &mrl) { updateMrl(mrl); });
+    connect(&e, &PlayEngine::mrlChanged, p, [=] (const Mrl &mrl) {
+        ab.stop(); // the times belong to the file before
+        ab.setA(-1);
+        ab.setB(-1);
+        updateMrl(mrl);
+    });
     connect(&e, &PlayEngine::stateChanged, p, [this] (PlayEngine::State state) {
         stateChanging = true;
         if (state == PlayEngine::Error) {
@@ -499,6 +504,10 @@ auto MainWindow::Data::openMimeData(const QMimeData *md) -> void
     QStringList subList;
 
     auto addPlaylist = [&] (const QUrl &url, const QString &suffix) -> bool {
+        if (!url.isLocalFile() && _IsSuffixOf(PlaylistExt, suffix)) { // streams use these too (HLS)
+            playlist.append(url);
+            return true;
+        }
         if (_IsSuffixOf(PlaylistExt, suffix)) {
             Playlist list;
             list.load(url);
@@ -1233,7 +1242,7 @@ auto MainWindow::Data::updateRecentActions(const QList<Mrl> &list) -> void
     for (int i=0; i<list.size(); ++i) {
         QAction *act = acts[i];
         act->setData(list[i].location());
-        act->setText(list[i].displayName());
+        act->setText(list[i].displayName().replace('&'_q, "&&"_a));
         act->setVisible(!list[i].isEmpty());
     }
 }

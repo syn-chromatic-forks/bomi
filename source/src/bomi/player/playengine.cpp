@@ -505,7 +505,7 @@ auto PlayEngine::setVideoTrackSelected(int id, bool s) -> void
     if (s)
         d->mpv.setAsync("vid", id);
     else if (d->params.video_tracks().selectionId() == id)
-        d->mpv.setAsync("vid", -1);
+        d->mpv.setAsync("vid", "no"_b);
 }
 
 auto PlayEngine::setAudioTrackSelected(int id, bool s) -> void
@@ -513,7 +513,7 @@ auto PlayEngine::setAudioTrackSelected(int id, bool s) -> void
     if (s)
         d->mpv.setAsync("aid", id);
     else if (d->params.audio_tracks().selectionId() == id)
-        d->mpv.setAsync("aid", -1);
+        d->mpv.setAsync("aid", "no"_b);
 }
 
 auto PlayEngine::run() -> void

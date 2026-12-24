@@ -7,7 +7,7 @@ Mrl::Mrl(const QUrl &url) {
     if (url.isLocalFile())
         m_loc = "file://"_a % url.toLocalFile();
     else
-        m_loc = url.toString();
+        m_loc = url.toString(QUrl::FullyEncoded); // decoding would change what characters like %2B mean
 }
 
 Mrl::Mrl(const QString &location, const QString &name) {
@@ -17,11 +17,19 @@ Mrl::Mrl(const QString &location, const QString &name) {
     const int idx = location.indexOf("://"_a);
     if (idx < 0)
         m_loc = "file://"_a % _ToAbsFilePath(location);
-    else if (startsWith("file://"_a))
-        m_loc = QUrl::fromPercentEncoding(location.toUtf8());
+    else if (startsWith("file://"_a)) {
+        // Either a real URL or Bomi's own form, which is not encoded: "100%20.mp4" can be the name of a file
+        if (location.contains('%'_q) && !QFileInfo::exists(toLocalFile()))
+            m_loc = QUrl::fromPercentEncoding(location.toUtf8());
+#ifdef Q_OS_WIN
+        // file:///C:/...
+        if (m_loc.size() > 9 && m_loc[7] == '/'_q && m_loc[8].isLetter() && m_loc[9] == ':'_q)
+            m_loc.remove(7, 1);
+#endif
+    }
     else if (startsWith("dvdnav://"_a) || startsWith("bdnav://"_a) || startsWith("cue://"_a))
         m_loc = location;
-    else
+    else if (startsWith("smb://"_a))
         m_loc = QUrl::fromPercentEncoding(location.toUtf8());
     m_name = name;
 }
@@ -59,7 +67,7 @@ auto Mrl::displayName() const -> QString
         const auto suffix = this->suffix();
         if (_IsSuffixOf(MediaExt, suffix))
             return path();
-        return m_loc;
+        return QUrl::fromPercentEncoding(m_loc.toUtf8());
     }
     auto dev = device();
     if (dev.isEmpty())
@@ -299,6 +307,6 @@ auto operator >> (QDataStream &lhs, Mrl &rhs) -> QDataStream&
 {
     qint32 ver = 0; QString loc, name;
     lhs >> ver >> loc >> name;
-    rhs = Mrl(loc, name);
+    rhs = Mrl::fromString(loc).isLocalFile() ? Mrl::fromUniqueId(loc, QString(), name) : Mrl(loc, name);
     return lhs;
 }
