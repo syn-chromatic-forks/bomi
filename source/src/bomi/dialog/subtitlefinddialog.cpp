@@ -82,6 +82,7 @@ struct SubtitleFindDialog::Data {
     DownloadInfo download;
     QMap<QString, QString> languages; // code, name
     QString message;
+    bool highlight = false;
     QTemporaryDir temp;
     QFileInfo mediaFile;
     struct {
@@ -132,8 +133,10 @@ struct SubtitleFindDialog::Data {
         ui.view->setEnabled(ok);
         const bool busy = finder->state() & (OpenSubtitlesFinder::Finding | OpenSubtitlesFinder::Downloading);
         ui.prog->setVisible(busy);
-        if (busy)
+        if (busy) {
             message.clear();
+            highlight = false;
+        }
         auto text = [&] () -> QString {
             switch (finder->state()) {
             case OpenSubtitlesFinder::Finding:
@@ -148,10 +151,13 @@ struct SubtitleFindDialog::Data {
             }
         };
         ui.state->setText(text());
+        const bool dark = p->palette().color(QPalette::Window).lightness() < 128;
+        ui.state->setStyleSheet(!highlight || !ok ? QString() : dark ? u"color: #f0994a"_q : u"color: #b0560f"_q);
     }
-    auto setMessage(const QString &text) -> void
+    auto setMessage(const QString &text, bool important = false) -> void
     {
         message = text;
+        highlight = important;
         updateState();
     }
     auto getNameToPreserve(const QString &subName) -> QString
@@ -298,9 +304,9 @@ SubtitleFindDialog::SubtitleFindDialog(QWidget *parent)
     connect(d->finder, &OpenSubtitlesFinder::downloaded, this,
             [this] (const QByteArray &data, int remaining) {
         if (remaining >= 0)
-            d->setMessage(tr("Downloaded. OpenSubtitles.com allows you %1 more today").arg(remaining));
+            d->setMessage(tr("Downloaded. OpenSubtitles.com allows you %1 more today").arg(remaining), true);
         else
-            d->setMessage(tr("Downloaded"));
+            d->setMessage(tr("Downloaded"), true);
         d->writeData(d->download, data);
     });
     d->updateState();
