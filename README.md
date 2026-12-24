@@ -5,7 +5,8 @@ moved from its bundled 2016 mpv to current mpv.
 
 ## What's new compared to the original
 
-- **mpv 0.42 and FFmpeg 7.1** as libraries instead of a modified mpv copy
+- **mpv 0.42 and FFmpeg 7.1** as libraries. mpv is the official release with two small changes for RTX Video: a patch
+  (`scripts/patches`) and a build fix (in `scripts/build.sh`)
 - **GPU selection:** shows which GPU decodes and renders, and lets you choose
 - **Upscalers:** FSR, FSRCNNX, Anime4K, CAS sharpening, NVIDIA RTX Video Super Resolution
 - **Frame generation:** RIFE on Vulkan (any GPU) or TensorRT (NVIDIA), up to any frame rate
