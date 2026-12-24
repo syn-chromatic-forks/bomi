@@ -63,7 +63,7 @@ using MSig = Signal<MrlState>;
 class SubtitleFindDialog;               class SnapshotDialog;
 class PrefDialog;                       class SubtitleViewer;
 class TrayIcon;                         class AudioEqualizerDialog;
-class EqualizerState;
+class EqualizerState;                   class UpdateDialog;
 class IntrplDialog;
 class EncoderDialog;                    class FileNameGenerator;
 
@@ -111,6 +111,7 @@ struct MainWindow::Data {
     QSharedPointer<SnapshotDialog> snapshot;
     QSharedPointer<SubtitleViewer> sview;
     QSharedPointer<AudioEqualizerDialog> eq;
+    QSharedPointer<UpdateDialog> update;
     EqualizerState *eqState = nullptr;
     QSharedPointer<IntrplDialog> intrpl, chroma, intrplDown;
     QSharedPointer<EncoderDialog> encoder;
@@ -186,6 +187,7 @@ struct MainWindow::Data {
     auto setFrameGenBackend(int backend, bool save) -> void;
     auto queueNext() -> void;
     auto offerDownloads() -> void;
+    auto restart(bool playFile) -> bool; // false: could not start the new process
     bool renderGpuSynced = false;
     auto showUpscalerStats() -> void;
     int renderScaleIndex = 0;

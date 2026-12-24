@@ -24,6 +24,7 @@
 #include <QProcess>
 #include "os/gpuinfo.hpp"
 #include "misc/addons.hpp"
+#include "dialog/updatedialog.hpp"
 #include "misc/apptheme.hpp"
 #include "pref/prefdialog.hpp"
 #include <QScreen>
@@ -35,7 +36,9 @@ auto MainWindow::Data::restoreState() -> void
     e.setLoopFile(playlist.repeatOne() || (playlist.repeat() && playlist.rows() == 1));
     playlist.setShuffled(as.playlist_shuffled);
     playlist.setList(recent.lastPlaylist());
-    if (pref.load_last() && !recent.lastMrl().isEmpty()) {
+    const bool loadLast = pref.load_last() || qEnvironmentVariableIsSet("BOMI_RESTART_LOAD_LAST");
+    qunsetenv("BOMI_RESTART_LOAD_LAST"); // not for programs started from here
+    if (loadLast && !recent.lastMrl().isEmpty()) {
         load(recent.lastMrl(), false);
         setOpen(recent.lastMrl());
     }
@@ -77,6 +80,7 @@ auto MainWindow::Data::initContextMenu() -> void
     addContextMenu(menu(u"window"_q));
     contextMenu.addSeparator();
     contextMenu.addAction(menu[u"pref"_q]);
+    contextMenu.addAction(menu(u"help"_q)[u"update"_q]);
     contextMenu.addAction(menu(u"help"_q)[u"about"_q]);
     contextMenu.addAction(menu[u"exit"_q]);
 #ifdef Q_OS_MAC
@@ -703,6 +707,27 @@ auto MainWindow::Data::setDecoderMode(int mode, bool save) -> void
     }
 }
 
+// the new bomi waits for this one to exit (single instance), then resumes the file from history
+auto MainWindow::Data::restart(bool playFile) -> bool
+{
+    QProcess proc;
+    proc.setProgram(QCoreApplication::applicationFilePath());
+    auto env = QProcessEnvironment::systemEnvironment();
+    env.insert(u"BOMI_RESTART_WAIT_PID"_q, QString::number(QCoreApplication::applicationPid()));
+    const auto mrl = e.mrl();
+    if (!mrl.isEmpty()) {
+        if (playFile)
+            proc.setArguments({ mrl.toString() });
+        else
+            env.insert(u"BOMI_RESTART_LOAD_LAST"_q, u"1"_q);
+    }
+    proc.setProcessEnvironment(env);
+    if (!proc.startDetached())
+        return false;
+    p->exit();
+    return true;
+}
+
 auto MainWindow::Data::setRenderGpu(int pref_, bool fromUser) -> void
 {
     pref_ = qBound(0, pref_, 2);
@@ -722,18 +747,7 @@ auto MainWindow::Data::setRenderGpu(int pref_, bool fromUser) -> void
                   tr("bomi has to restart to render on the other GPU. Restart now?"),
                   {BBox::Yes, BBox::No}, BBox::Yes) != BBox::Yes)
         return;
-    // the new bomi waits for this one to exit (single instance), then resumes the file from history
-    QProcess proc;
-    proc.setProgram(QCoreApplication::applicationFilePath());
-    const auto mrl = e.mrl();
-    if (!mrl.isEmpty())
-        proc.setArguments({ mrl.toString() });
-    auto env = QProcessEnvironment::systemEnvironment();
-    env.insert(u"BOMI_RESTART_WAIT_PID"_q, QString::number(QCoreApplication::applicationPid()));
-    proc.setProcessEnvironment(env);
-    if (proc.startDetached())
-        p->exit();
-    else
+    if (!restart(true))
         MBox::error(nullptr, tr("Render GPU"), tr("Could not restart bomi. Please restart it yourself."), {BBox::Ok});
 }
 

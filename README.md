@@ -34,6 +34,11 @@ The first build takes a while. Later builds only redo what changed.
 
 If MSYS2 is somewhere unusual, set the `MSYS2_ROOT` environment variable to its folder.
 
+## Updates
+
+Right-click > **Check for Updates...** installs the newest release and keeps your settings and downloads. Bomi never
+checks by itself.
+
 ## Settings and backup
 
 Everything you set up is in the `config` folder next to `bomi.exe`: preferences, shortcuts, equalizer presets

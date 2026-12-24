@@ -194,6 +194,24 @@ PrefDialog::PrefDialog(QWidget *parent)
     addPage(tr("Network"), d->ui.network, u":/img/preferences-system-network-sharing.png"_q);
     addPage(tr("Miscellaneous"), d->ui.misc, u":/img/applications-education-miscellaneous-32.png"_q);
 
+    auto updatePage = new QWidget;
+    auto updateLayout = new QVBoxLayout(updatePage);
+    auto updateBox = new QGroupBox(tr("Updates"));
+    auto updateGrid = new QGridLayout(updateBox);
+    auto updateButton = new QPushButton(tr("Check for updates..."));
+    updateButton->setAutoDefault(false);
+    updateGrid->addWidget(new QLabel(tr("Installed version: %1").arg(_L(cApp.version()))), 0, 0);
+    updateGrid->addWidget(updateButton, 0, 1);
+    auto updateNote = new QLabel(tr("Bomi never checks by itself. An update keeps your settings, presets and downloads."));
+    updateNote->setWordWrap(true);
+    updateGrid->addWidget(updateNote, 1, 0, 1, 2);
+    updateGrid->setColumnStretch(0, 1);
+    updateLayout->addWidget(updateBox);
+    updateLayout->addStretch();
+    connect(updateButton, &QPushButton::clicked, this, &PrefDialog::updateRequested);
+    d->ui.stack->addWidget(updatePage);
+    addPage(tr("Updates"), updatePage, u":/img/update.svg"_q);
+
     addCategory(tr("Appearance"));
     addPage(tr("Theme"), d->ui.skin, u":/img/preferences-desktop-theme-32.png"_q);
     addPage(tr("OSD"), d->ui.osd, u":/img/view-multiple-objects.png"_q);

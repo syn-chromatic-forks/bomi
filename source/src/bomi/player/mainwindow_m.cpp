@@ -10,6 +10,7 @@
 #include "dialog/advancedcolordialog.hpp"
 #include "dialog/audioequalizerdialog.hpp"
 #include "audio/equalizerstate.hpp"
+#include "dialog/updatedialog.hpp"
 #include "dialog/urldialog.hpp"
 #include "dialog/openmediafolderdialog.hpp"
 #include "pref/prefdialog.hpp"
@@ -920,6 +921,8 @@ auto MainWindow::Data::plugMenu() -> void
             prefDlg->setAudioDeviceList(e.audioDeviceList());
             connect(prefDlg.data(), &PrefDialog::applyRequested, p,
                     [this] { prefDlg->get(&pref); applyPref(); offerDownloads(); });
+            connect(prefDlg.data(), &PrefDialog::updateRequested, p,
+                    [this] { menu(u"help"_q)[u"update"_q]->trigger(); });
         }
         if (!prefDlg->isVisible()) {
             prefDlg->set(&pref);
@@ -997,6 +1000,14 @@ auto MainWindow::Data::plugMenu() -> void
     connect(win[u"close"_q], &QAction::triggered, p, [=] () { menu.hide(); p->close(); });
 
     Menu &help = menu(u"help"_q);
+    connect(help[u"update"_q], &QAction::triggered, p, [=] () {
+        if (!update)
+            update = QSharedPointer<UpdateDialog>(new UpdateDialog([=] () { return restart(false); }));
+        update->check();
+        update->show();
+        update->raise();
+    });
+    QTimer::singleShot(10000, p, [] () { UpdateDialog::cleanUp(); });
     connect(help[u"about"_q], &QAction::triggered,
             p, [=] () { auto dlg = dialog<AboutDialog>(); dlg->exec(); });
     connect(menu[u"context-menu"_q], &QAction::triggered,
@@ -1042,6 +1053,7 @@ auto MainWindow::Data::deleteDialogs() -> void
     snapshot.clear();
     logViewer.clear();
     eq.clear();
+    update.clear();
     encoder.clear();
 }
 

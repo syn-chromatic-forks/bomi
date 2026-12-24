@@ -82,6 +82,8 @@ RESOURCES += rsclist.qrc
 HEADERS += \
     os/gpuinfo.hpp \
     misc/addons.hpp \
+    misc/job.hpp \
+    dialog/updatedialog.hpp \
     misc/apptheme.hpp \
     audio/equalizerstate.hpp \
     widget/switchbutton.hpp \
@@ -474,6 +476,8 @@ SOURCES += \
     os/os.cpp \
     os/gpuinfo.cpp \
     misc/addons.cpp \
+    misc/job.cpp \
+    dialog/updatedialog.cpp \
     misc/apptheme.cpp \
     audio/equalizerstate.cpp \
     widget/switchbutton.cpp \

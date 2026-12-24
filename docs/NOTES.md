@@ -53,6 +53,12 @@
   are `MrlState::audio_equalizer`, so Preferences > Playback decides if they are remembered per file.
 - New settings belong in `_WritablePath(Location::Config)`, never next to the exe: that folder is what people back up.
 
+## Updater
+- `dialog/updatedialog.cpp`, only on demand. Asks GitHub's API for the latest release that is not a pre-release. Needs a
+  tag like `v2.1` and a zip `Bomi-*-win64.zip` with everything in a `Bomi` folder, as `RELEASE.bat` makes it.
+- The running exe can be renamed, not overwritten: old files go to `update/old`, new ones in place, back again on errors.
+  The next start deletes `update`. `config`, `downloads` and `bomi.ini` are never touched.
+
 ## Loops and playlists
 - Repeat with one file: mpv's `loop-file`, files up to 1.5 GB kept in RAM.
 - Next local file: appended to mpv's playlist (`prefetch-playlist`). `Mpv::holdFrame` keeps the last picture until the

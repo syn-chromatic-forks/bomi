@@ -13,6 +13,7 @@ public:
     auto get(Pref *p) -> void;
     auto showDownloads() -> void;
 signals:
+    void updateRequested();
     void applyRequested();
 private slots:
     void checkModified();
