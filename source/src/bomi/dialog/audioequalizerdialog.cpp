@@ -26,7 +26,7 @@ struct AudioEqualizerDialog::Data {
     {
         auto header = new QWidget;
         auto layout = new QVBoxLayout(header);
-        layout->setContentsMargins(4, divider ? 10 : 6, 4, 5);
+        layout->setContentsMargins(0, divider ? 8 : 2, 0, 2);
         layout->setSpacing(10);
         if (divider) {
             auto line = new QFrame;
@@ -40,7 +40,10 @@ struct AudioEqualizerDialog::Data {
         layout->addWidget(label);
         auto item = new QListWidgetItem(list);
         item->setFlags(Qt::NoItemFlags);
-        item->setSizeHint(header->sizeHint());
+        // the rows' padding (see the style sheet) is taken off the widget's height, so add it here
+        const int text_h = label->fontMetrics().height() + 4;
+        label->setFixedHeight(text_h);
+        item->setSizeHint({ 10, text_h + (divider ? 8 + 1 + 10 : 2) + 2 + 8 });
         list->setItemWidget(item, header);
     }
     auto addPreset(const QString &key) -> void
