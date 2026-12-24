@@ -346,6 +346,8 @@ struct ExportDialog::Data {
             return;
         }
         const QString ext = type->currentIndex() ? u".mkv"_q : u".mp4"_q;
+        if (!test && !chooseOutput())
+            return;
         target = test ? QDir::temp().filePath("bomi-export-test"_a % ext) : QDir::fromNativeSeparators(output->text().trimmed());
         if (!test) {
             const QFileInfo to(target);
@@ -362,9 +364,6 @@ struct ExportDialog::Data {
                 MBox::error(p, tr("Export Video"), e, {BBox::Ok});
                 return;
             }
-            if (to.exists() && MBox::ask(p, tr("Export Video"), tr("%1 already exists. Replace it?").arg(to.fileName()),
-                                         {BBox::Yes, BBox::No}, BBox::No) != BBox::Yes)
-                return;
         }
         part = target.left(target.size() - ext.size()) % ".part"_a % ext;
         auto job = options.makeJob(s, source, file);
@@ -504,6 +503,21 @@ struct ExportDialog::Data {
 
     /**************************************************************************/
 
+    auto chooseOutput() -> bool // asks before replacing a file
+    {
+        const QString ext = type->currentIndex() ? u"mkv"_q : u"mp4"_q;
+        const auto name = QFileDialog::getSaveFileName(p, tr("Save as"), output->text(), QString(ext.toUpper() % " (*."_a % ext % ')'_q));
+        if (name.isEmpty())
+            return false;
+        const bool complete = name.endsWith(QString('.'_q % ext), Qt::CaseInsensitive);
+        const QString path = complete ? name : QString(name % '.'_q % ext);
+        if (!complete && QFileInfo::exists(path) // Windows asked about the name without the extension
+                && MBox::ask(p, tr("Save as"), tr("%1 already exists. Replace it?").arg(QFileInfo(path).fileName()),
+                             {BBox::Yes, BBox::No}, BBox::No) != BBox::Yes)
+            return false;
+        output->setText(QDir::toNativeSeparators(path));
+        return true;
+    }
     auto suggestOutput() -> void
     {
         const QFileInfo from(file);
@@ -723,11 +737,7 @@ struct ExportDialog::Data {
         row->addWidget(browse);
         form->addRow(tr("Save as"), row);
         connect(browse, &QPushButton::clicked, p, [this] () {
-            const QString ext = type->currentIndex() ? u"mkv"_q : u"mp4"_q;
-            const auto name = QFileDialog::getSaveFileName(p, tr("Save as"), output->text(), ext.toUpper() % " (*."_a % ext % ')'_q,
-                                                           nullptr, QFileDialog::DontConfirmOverwrite);
-            if (!name.isEmpty())
-                output->setText(QDir::toNativeSeparators(name.endsWith('.'_q % ext, Qt::CaseInsensitive) ? name : QString(name % '.'_q % ext)));
+            chooseOutput();
         });
         connect(type, QOverload<int>::of(&QComboBox::currentIndexChanged), p, [this] (int i) {
             auto name = output->text();
