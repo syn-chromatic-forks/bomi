@@ -284,12 +284,6 @@ auto Mrl::fromUniqueId(const QString &id, const QString &device, const QString &
     return mrl;
 }
 
-auto Mrl::isYouTube() const -> bool
-{
-    QRegEx rx(uR"(^https?://(www\.)?youtube\.com)"_q, QRegEx::CaseInsensitiveOption);
-    return rx.match(m_loc).hasMatch();
-}
-
 auto Mrl::isDir() const -> bool
 {
     return QFileInfo(toLocalFile()).isDir();

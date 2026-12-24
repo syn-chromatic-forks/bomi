@@ -300,14 +300,6 @@ auto EncoderDialog::run() -> QString
     auto _n = [] (auto n) { return QByteArray::number(n); };
 
     d->mpv->setOption("o", MpvFile(file).toMpv());
-    switch (d->ui.fps->currentIndex()) {
-    case CFRManual:
-        d->mpv->setOption("ofps", _n(d->ui.fps_value->value()));
-        break;
-    case CFRAuto:
-        d->mpv->setOption("oautofps", "yes");
-        break;
-    }
 
     const QRect orig(0, 0, d->size.width(), d->size.height());
     auto crop = d->crop & orig;
@@ -319,14 +311,22 @@ auto EncoderDialog::run() -> QString
                 + ':' + _n(crop.x())
                 + ':' + _n(crop.y());
     }
-    const auto size = crop.size() * d->ui.scale->value() * 1e-2;
+    // encoders need even sizes
+    auto size = crop.size() * d->ui.scale->value() * 1e-2;
+    size = QSize(qMax(2, size.width() / 2 * 2), qMax(2, size.height() / 2 * 2));
     if (size != crop.size()) {
         if (!vf.isEmpty())
             vf += ',';
         vf += "scale=" + _n(size.width()) + ':' + _n(size.height());
     }
+    // mpv has no options for the frame rate any more; without a filter it is the video's own
+    if (d->ui.fps->currentIndex() == CFRManual) {
+        if (!vf.isEmpty())
+            vf += ',';
+        vf += "fps=" + _n(d->ui.fps_value->value());
+    }
     if (!vf.isEmpty())
-        d->mpv->setOption("vf", vf);
+        d->mpv->setOption("vf", "lavfi=[" + vf + ']');
 
     if (d->ui.ext->currentText() == u"gif"_q) {
         d->mpv->setOption("ovc", "gif"_b);

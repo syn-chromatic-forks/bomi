@@ -161,8 +161,6 @@ auto VideoPreview::paint(OpenGLFramebufferObject *fbo) -> void
 
 auto VideoPreview::load(const QByteArray &path) -> void
 {
-    if (path.contains("bomi-yle-"_b))
-        return;
     if (d->active)
         d->mpv.tellAsync("loadfile", path);
 }

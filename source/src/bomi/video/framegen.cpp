@@ -32,12 +32,12 @@ static auto trtHelper(const QString &vsDir, int model, double scale) -> QByteArr
         "def bomi_trt_rife(clip, multi):\n"
         "    import sys\n"
         "    core = vs.core\n"
-        "    p = r'" + dir + "\\vs-plugins'\n"
+        "    p = r\"" + dir + "\\vs-plugins\"\n"
         "    for q in (p, p + r'\\pylibs'):\n"            // vsmlrt.py, and onnx for the fp16 engine build
         "        if q not in sys.path:\n            sys.path.append(q)\n"
         "    if not hasattr(core, 'trt'):\n        core.std.LoadPlugin(path=p + r'\\vstrt.dll')\n"
         "    import vsmlrt\n"
-        "    be = vsmlrt.Backend.TRT(fp16=True, num_streams=2, output_format=1, engine_folder=r'" + dir + "\\trt-engines')\n"
+        "    be = vsmlrt.Backend.TRT(fp16=True, num_streams=2, output_format=1, engine_folder=r\"" + dir + "\\trt-engines\")\n"
         "    return vsmlrt.RIFE(clip, multi=multi, scale=" + QByteArray::number(scale) + ", model=" + QByteArray::number(model)
         + ", backend=be, video_player=True)\n";
 }
@@ -51,9 +51,9 @@ auto trtBuildScript(const QString &vsDir, int model, double scale, int w, int h,
         + ", format=vs.RGBH, length=8, fpsnum=24, fpsden=1)\n"
           "out = bomi_trt_rife(clip, 2)\n"
           "out.get_frame(1)\n"
-          "open(r'" + marker.toUtf8() + "', 'w').write('ok')\n"
+          "open(r\"" + marker.toUtf8() + "\", 'w').write('ok')\n"
           "import glob, os\n" // the fp16 onnx copies are only needed while an engine is being built
-          "for f in glob.glob(r'" + eng.toUtf8() + "\\*.engine.onnx'):\n"
+          "for f in glob.glob(r\"" + eng.toUtf8() + "\\*.engine.onnx\"):\n"
           "    e = f[:-5]\n"
           "    if os.path.exists(e) and os.path.getsize(e) >= 1024:\n"
           "        os.remove(f)\n"
@@ -96,7 +96,7 @@ auto frameGenScript(const FrameGenParams &p) -> QByteArray
         // half-resolution flow (~2x faster): always, never, or auto from 720p
         const QByteArray uhd = p.motion == 2 ? ", uhd=True" : p.motion == 1 ? "" : ", uhd=clip.height >= 720";
         py += "  if not hasattr(core, 'rife'):\n"
-              "    core.std.LoadPlugin(path=r'" + p.vsDir.toUtf8() + "\\vs-plugins\\librife_windows_x86-64.dll')\n"
+              "    core.std.LoadPlugin(path=r\"" + p.vsDir.toUtf8() + "\\vs-plugins\\librife_windows_x86-64.dll\")\n"
               "  rgb = core.resize.Bilinear(clip, format=vs.RGBS, matrix_in_s=mat)\n"
               // gpu_thread 4: overlap upload/inference/download so the GPU never waits on copies
               "  rgb = core.rife.RIFE(rgb, model=23, fps_num=dst.numerator, fps_den=dst.denominator, sc=sc, gpu_thread=4"

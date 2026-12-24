@@ -310,7 +310,8 @@ auto WinWindowAdapter::updateFrame() -> void
     const auto hwnd = m_hwnd;
     if (!m_frameStyle)
         m_frameStyle = GetWindowLong(hwnd, GWL_STYLE);
-    auto style = m_frameStyle;
+    // maximized or not is the window's current state, not the one it had when this was called first
+    auto style = (m_frameStyle & ~(WS_MAXIMIZE | WS_MINIMIZE)) | (GetWindowLong(hwnd, GWL_STYLE) & WS_MAXIMIZE);
     if (m_fs)
         style = WS_POPUP | WS_BORDER;
     else if (m_frameless)
@@ -323,15 +324,28 @@ auto WinWindowAdapter::setFullScreen(bool fs) -> void
 {
     if (!_Change(m_fs, fs))
         return;
-    if (m_fs)
-        m_normalGeometry = window()->frameGeometry();
+    if (!m_hwnd)
+        m_hwnd = (HWND)winId();
+    // Windows' own numbers: Qt's frame is not exactly the real one, and the window would move a little each time
+    RECT r = m_normalRect;
+    if (m_fs) {
+        m_placement.length = sizeof(m_placement);
+        GetWindowPlacement(m_hwnd, &m_placement);
+        GetWindowRect(m_hwnd, &m_normalRect);
+        MONITORINFO info{};
+        info.cbSize = sizeof(info);
+        GetMonitorInfoW(MonitorFromWindow(m_hwnd, MONITOR_DEFAULTTONEAREST), &info);
+        r = info.rcMonitor;
+    }
+    const bool maximize = !m_fs && m_placement.showCmd == SW_SHOWMAXIMIZED;
     updateFrame();
-    auto g = m_fs ? screen()->geometry() : m_normalGeometry;
-    SetWindowPos(m_hwnd, layer(), g.x(), g.y(), g.width(), g.height(),
-                 SWP_FRAMECHANGED | SWP_SHOWWINDOW);
-    if (!m_fs)
-        m_normalGeometry = QRect();
-    setState(m_fs ? Qt::WindowFullScreen : Qt::WindowNoState);
+    if (maximize) {
+        SetWindowPlacement(m_hwnd, &m_placement);
+        SetWindowPos(m_hwnd, layer(), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+    } else
+        SetWindowPos(m_hwnd, layer(), r.left, r.top, r.right - r.left, r.bottom - r.top,
+                     SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+    setState(m_fs ? Qt::WindowFullScreen : maximize ? Qt::WindowMaximized : Qt::WindowNoState);
 }
 
 auto WinWindowAdapter::eventFilter(QObject *obj, QEvent *ev) -> bool

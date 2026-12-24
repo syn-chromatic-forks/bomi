@@ -15,7 +15,7 @@ std::array<double, 10> AudioEqualizer::s_freqs = {
 
 // presets are copied from VLC
 
-auto AudioEqualizer::prepare(Preset preset) -> std::initializer_list<double>
+auto AudioEqualizer::prepare(Preset preset) -> AudioEqualizer
 {
     switch (preset) {
     case Flat:

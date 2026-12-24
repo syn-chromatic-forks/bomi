@@ -925,6 +925,16 @@ auto PlayEngine::setAudioTempoScaler(bool on) -> void
     }
 }
 
+auto PlayEngine::loadPaused(const Mrl &mrl, int time) -> void
+{
+    d->mutex.lock();
+    d->startAt = time;
+    d->mutex.unlock();
+    d->startPaused = true;
+    load(mrl);
+    d->startPaused = false;
+}
+
 auto PlayEngine::stop() -> void
 {
     d->mpv.tell("stop");
@@ -1071,16 +1081,6 @@ auto PlayEngine::audioDeviceList() const -> QList<AudioDevice>
         devs.push_back(dev);
     }
     return devs;
-}
-
-auto PlayEngine::setYle(YleDL *yle) -> void
-{
-    d->yle = yle;
-}
-
-auto PlayEngine::setYouTube(YouTubeDL *yt) -> void
-{
-    d->youtube = yt;
 }
 
 auto PlayEngine::framebufferObjectFormat() const -> FramebufferObjectFormat
@@ -1531,29 +1531,6 @@ auto PlayEngine::editionList() const -> QQmlListProperty<EditionChapterObject>
 auto PlayEngine::chapterList() const -> QQmlListProperty<EditionChapterObject>
 {
     return makePtrList(this, &d->info.chapters);
-}
-
-auto PlayEngine::streamingFormatList() const -> QQmlListProperty<StreamingFormatObject>
-{
-    return makePtrList<StreamingFormatObject>(this, &d->info.streamings);
-}
-
-auto PlayEngine::streamingFormat() const -> StreamingFormatObject*
-{
-    return &d->info.streaming;
-}
-
-auto PlayEngine::streamingFormats() const -> const QVector<StreamingFormatObject*>&
-{
-    return d->info.streamings;
-}
-
-auto PlayEngine::setStreamingFormat(const QString &id) -> void
-{
-    d->mutex.lock();
-    d->ytResult.selection = id;
-    d->mutex.unlock();
-    reload();
 }
 
 auto PlayEngine::time_s() const -> int

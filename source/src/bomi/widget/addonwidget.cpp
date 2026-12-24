@@ -143,7 +143,7 @@ auto AddonWidget::refresh() -> void
         case Addons::Downloading: {
             text = amount;
             if (s.rate > 0) {
-                const int left = int((s.total - s.done) / s.rate);
+                const int left = int(qMin(1e6, (s.total - s.done) / s.rate));
                 text += tr(", %1/s").arg(Addons::sizeText(s.rate));
                 text += u"\n"_q % (left >= 60 ? tr("%1 min left").arg((left + 59) / 60) : tr("%1 s left").arg(left));
             }

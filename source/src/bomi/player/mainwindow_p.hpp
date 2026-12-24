@@ -12,8 +12,7 @@
 #include "pref/pref.hpp"
 #include "streamtrack.hpp"
 #include "misc/downloader.hpp"
-#include "misc/youtubedl.hpp"
-#include "misc/yledl.hpp"
+#include "player/playlist.hpp"
 #include "video/videorenderer.hpp"
 #include "subtitle/subtitlerenderer.hpp"
 #include "opengl/opengllogger.hpp"
@@ -81,8 +80,6 @@ struct MainWindow::Data {
     AppState as;
     PlayEngine &e = *p->m_engine;
     QPoint mouseStartPos, winStartPos;
-    YouTubeDL youtube;
-    YleDL yle;
 
 #ifdef Q_OS_WIN
     QWinTaskbarButton taskbar;
@@ -190,6 +187,8 @@ struct MainWindow::Data {
     auto queueNext() -> void;
     auto offerDownloads() -> void;
     auto showExport() -> void;
+    bool startedInFullScreen = false;
+    auto canExit() -> bool; // asks when something is still being written
     auto restart(bool playFile) -> bool; // false: could not start the new process
     bool renderGpuSynced = false;
     auto showUpscalerStats() -> void;

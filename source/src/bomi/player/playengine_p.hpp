@@ -11,10 +11,9 @@
 #include "streamtrack.hpp"
 #include "historymodel.hpp"
 #include "misc/autoloader.hpp"
-#include "misc/youtubedl.hpp"
+#include "player/playlist.hpp"
 #include "misc/osdstyle.hpp"
 #include "misc/speedmeasure.hpp"
-#include "misc/yledl.hpp"
 #include "misc/charsetdetector.hpp"
 #include "audio/audiocontroller.hpp"
 #include "audio/audioformat.hpp"
@@ -74,7 +73,6 @@ struct PlayEngine::Data {
     VideoProcessor *vp = nullptr;
     FramebufferObjectFormat fboFormat = FramebufferObjectFormat::Auto;
     QByteArray playingVideo, playingAudio;
-    YouTubeDL::Result ytResult;
 
     PlayEngine::Waitings waitings = PlayEngine::NoWaiting;
     PlayEngine::State state = PlayEngine::Stopped;
@@ -91,16 +89,12 @@ struct PlayEngine::Data {
         SubtitleObject subtitle;
         QVector<EditionChapterObject*> chapters, editions;
         EditionChapterObject chapter, edition;
-        StreamingFormatObject streaming;
-        QVector<StreamingFormatObject*> streamings;
         CacheInfoObject cache;
     } info;
 
     MetaData metaData;
     OsdStyle subStyle;
     HistoryModel *history = nullptr;
-    YleDL *yle = nullptr;
-    YouTubeDL *youtube = nullptr;
 
     struct {
         bool caching = false;
@@ -112,6 +106,7 @@ struct PlayEngine::Data {
     bool pauseAfterSkip = false, resume = false, hwdec = false;
     bool quit = false, preciseSeeking = false, mouseOnButton = false;
     bool filterResync = false, audioOnly = false, useIntrplDown = false;
+    bool startPaused = false; int startAt = -1; // see loadPaused()
     bool plain = false; // enhancements disabled; what was chosen is in wanted
     struct { int upscaler = 0, frameGen = 0; double renderScale = 1; bool colorBypass = false, equalizer = true; } wanted;
     int upscaler = 0; // 0 off, 1 sharp, 2 smooth, 3 strong

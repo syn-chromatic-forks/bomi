@@ -24,4 +24,3 @@ DISTFILES += \
     packages/net.xylosper.bomi.prog.x86_64/meta/package.xml \
     packages/net.xylosper.bomi.prog.post/meta/package.xml \
     packages/net.xylosper.bomi.prog.post/meta/installscript.js \
-    packages/net.xylosper.bomi.ytdl/meta/package.xml \

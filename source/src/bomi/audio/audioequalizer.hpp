@@ -47,7 +47,7 @@ public:
     auto setFromJson(const QJsonObject &json) -> bool;
     static auto fromJson(const QJsonObject &json) -> AudioEqualizer;
 private:
-    static auto prepare(Preset preset) -> std::initializer_list<double>;
+    static auto prepare(Preset preset) -> AudioEqualizer;
     static std::array<double, BandCount> s_freqs;
     std::array<double, BandCount> m_dbs;
 };

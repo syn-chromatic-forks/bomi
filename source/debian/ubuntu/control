@@ -19,7 +19,6 @@ Package: bomi
 Architecture: any
 Depends: ${shlibs:Depends}, ${misc:Depends}
  , libqt5svg5, libqt5sql5-sqlite@deps@
-Recommends: youtube-dl
 Conflicts: cmplayer
 Description: bomi - a multimedia player
  bomi is a multimedia player.

@@ -43,7 +43,7 @@ private:
     bool m_wmMove = false, m_sizing = false, m_moving = false;
     HIMC m_ime = nullptr;
     QPoint m_startMousePos, m_startWinPos;
-    QRect m_normalGeometry;
+    WINDOWPLACEMENT m_placement{}; RECT m_normalRect{}; // before full screen, as Windows has them
     LONG m_frameStyle = 0;
 };
 

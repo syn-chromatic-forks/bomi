@@ -164,13 +164,6 @@ private:
     P0(double, cache_file_size_mb, 1024)
     P0(QStringList, network_folders, {})
 
-    P0(QString, yt_user_agent, u"Mozilla/5.0 (X11; Linux x86_64; rv:10.0) Gecko/20100101 Firefox/10.0 (Chrome)"_q)
-    P0(QString, yt_program, u"youtube-dl"_q)
-    P0(int, yt_height, 720)
-    P0(int, yt_fps, 0)
-    P1(QString, yt_container, u"webm"_q, "currentText");
-    P0(QString, yle_program, u"yle-dl"_q)
-    int yt_timeout = 60000;
 
     P0(QString, smb_username, {});
     P0(QString, smb_password, {});

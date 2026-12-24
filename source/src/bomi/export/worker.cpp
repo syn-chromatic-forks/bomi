@@ -148,6 +148,13 @@ auto runExport(const QString &path) -> int
     file.close();
 #ifdef Q_OS_WIN
     SetPriorityClass(GetCurrentProcess(), HIGH_PRIORITY_CLASS);
+    // everything that is started from here (python, trtexec) ends together with this process
+    if (const auto group = CreateJobObjectW(nullptr, nullptr)) {
+        JOBOBJECT_EXTENDED_LIMIT_INFORMATION limit{};
+        limit.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        SetInformationJobObject(group, JobObjectExtendedLimitInformation, &limit, sizeof(limit));
+        AssignProcessToJobObject(group, GetCurrentProcess());
+    }
     SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED); // no sleep while exporting
 #endif
     static std::atomic<bool> paused{false}, canceled{false};
@@ -182,6 +189,7 @@ auto runExport(const QString &path) -> int
         error = stats.error;
     }
     if (!error.isEmpty()) {
+        QFile::remove(job.output); // the window may be gone
         send({ { u"error"_q, error } });
         return 1;
     }

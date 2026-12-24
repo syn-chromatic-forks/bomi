@@ -1,6 +1,7 @@
 #include "jsonstorage.hpp"
 #include "json.hpp"
 #include "misc/log.hpp"
+#include <QSaveFile>
 #include "pref/pref.hpp"
 #include "player/mrlstate.hpp"
 #include "video/interpolatorparams.hpp"
@@ -28,13 +29,12 @@ JsonStorage::JsonStorage(const QString &fileName) noexcept
 auto JsonStorage::write(const QJsonObject &json) noexcept -> bool
 {
     setError(NoError);
-    QFile file(m_fileName);
-    if (!file.open(QFile::WriteOnly | QFile::Truncate)) {
+    // replaces the old file only when everything is written: a crash or a full disk must not cost all settings
+    QSaveFile file(m_fileName);
+    if (!file.open(QFile::WriteOnly) || file.write(QJsonDocument(json).toJson()) < 0 || !file.commit()) {
         setError(OpenError);
         return false;
     }
-    QJsonDocument doc(json);
-    file.write(doc.toJson());
     return true;
 }
 
@@ -70,8 +70,12 @@ auto JsonStorage::read() noexcept -> QJsonObject
         return QJsonObject();
     }
     const auto json = QJsonDocument::fromJson(file.readAll(), &m_parseError);
-    if (m_parseError.error)
+    if (m_parseError.error) {
         setError(ParseError);
+        file.close(); // it will be written again with the defaults: keep it, it may be possible to repair it
+        QFile::remove(m_fileName % ".damaged"_a);
+        QFile::copy(m_fileName, m_fileName % ".damaged"_a);
+    }
     return json.object();
 }
 

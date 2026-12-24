@@ -505,9 +505,7 @@ auto MainWindow::Data::openMimeData(const QMimeData *md) -> void
             playlist += list;
             return true;
         }
-        const auto u = url.toString();
-        if (!_IsSuffixOf(VideoExt, suffix) && !_IsSuffixOf(AudioExt, suffix)
-                && !yle.supports(u) && !youtube.supports(u))
+        if (!_IsSuffixOf(VideoExt, suffix) && !_IsSuffixOf(AudioExt, suffix))
             return false;
         playlist.append(url);
         return true;
@@ -710,6 +708,18 @@ auto MainWindow::Data::setDecoderMode(int mode, bool save) -> void
     }
 }
 
+auto MainWindow::Data::canExit() -> bool
+{
+    const bool exportRuns = exporting && exporting->isExporting(), clipRuns = encoder && encoder->isBusy();
+    if (!exportRuns && !clipRuns)
+        return true;
+    if (MBox::ask(nullptr, cApp.displayName(), tr("A video is still being exported. Close Bomi and cancel it?"),
+                  {BBox::Yes, BBox::No}, BBox::No) != BBox::Yes)
+        return false;
+    exporting.clear(); // ends the export and removes the unfinished file
+    return true;
+}
+
 auto MainWindow::Data::showExport() -> void
 {
     if (exporting && exporting->isExporting()) {
@@ -726,11 +736,15 @@ auto MainWindow::Data::showExport() -> void
         ExportDialog::Player player;
         player.setBusy = [this] (bool busy) {
             static Mrl playing;
+            static int time = 0;
             if (busy) { // the export gets the whole graphics card
-                playing = e.mrl();
+                playing = e.isStopped() ? Mrl() : e.mrl();
+                time = e.time();
                 e.stop();
-            } else if (!playing.isEmpty()) {
-                load(playing, false);
+            } else {
+                // not when something else was opened in the meantime
+                if (!playing.isEmpty() && e.isStopped() && e.mrl() == playing)
+                    e.loadPaused(playing, time);
                 playing = Mrl();
             }
         };
@@ -758,6 +772,8 @@ auto MainWindow::Data::showExport() -> void
 // the new bomi waits for this one to exit (single instance), then resumes the file from history
 auto MainWindow::Data::restart(bool playFile) -> bool
 {
+    if (!canExit())
+        return false; // the user wants to stay
     QProcess proc;
     proc.setProgram(QCoreApplication::applicationFilePath());
     auto env = QProcessEnvironment::systemEnvironment();
@@ -793,7 +809,7 @@ auto MainWindow::Data::setRenderGpu(int pref_, bool fromUser) -> void
         return;
     if (MBox::ask(nullptr, tr("Render GPU"),
                   tr("bomi has to restart to render on the other GPU. Restart now?"),
-                  {BBox::Yes, BBox::No}, BBox::Yes) != BBox::Yes)
+                  {BBox::Yes, BBox::No}, BBox::Yes) != BBox::Yes || !canExit())
         return;
     if (!restart(true))
         MBox::error(nullptr, tr("Render GPU"), tr("Could not restart bomi. Please restart it yourself."), {BBox::Ok});
@@ -973,10 +989,6 @@ auto MainWindow::Data::applyPref() -> void
     const auto &controls = p.controls_theme();
 
     e.preview()->setShowKeyframe(controls.showKeyframeForPreview);
-    youtube.setUserAgent(p.yt_user_agent());
-    youtube.setProgram(p.yt_program());
-    youtube.setPreferredFormat(p.yt_height(), p.yt_fps(), p.yt_container());
-    yle.setProgram(p.yle_program());
     history.setRememberImage(p.remember_image());
     history.setPropertiesToRestore(p.restore_properties());
     history.setShowMediaTitleInName(controls.showMediaTitleForLocalFilesInHistory,
@@ -1284,7 +1296,12 @@ auto MainWindow::Data::updateWindowState(Qt::WindowState ws) -> void
     if (fsChanged)
         emit p->fullscreenChanged(p->isFullScreen());
     updateStaysOnTop();
-    if (fsChanged && !p->isFullScreen())
+#ifdef Q_OS_WIN
+    const bool restore = startedInFullScreen; // else the window is already back in its old place
+#else
+    const bool restore = true;
+#endif
+    if (restore && fsChanged && !p->isFullScreen() && ws != Qt::WindowMaximized)
         as.restoreLastWindowGeometry(p);
     prevWindowState = ws;
 }

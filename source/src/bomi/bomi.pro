@@ -251,9 +251,7 @@ HEADERS += \
 	pref/prefwidgets.hpp \
     enum/colorenumdata.hpp \
     video/videorenderer.hpp \
-    misc/youtubedl.hpp \
     quick/playlistthemeobject.hpp \
-    misc/yledl.hpp \
 	misc/osdstyle.hpp \
     quick/themeobject_helper.hpp \
     configure.hpp \
@@ -461,9 +459,7 @@ SOURCES += \
 	pref/pref_helper.cpp \
 	pref/prefwidgets.cpp \
     video/videorenderer.cpp \
-    misc/youtubedl.cpp \
     quick/playlistthemeobject.cpp \
-    misc/yledl.cpp \
 	misc/osdstyle.cpp \
 	audio/audioequalizer.cpp \
 	dialog/audioequalizerdialog.cpp \

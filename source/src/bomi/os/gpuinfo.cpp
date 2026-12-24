@@ -274,10 +274,10 @@ auto Gpu::renderAdapterIndex() -> int
         return -1;
     if (vendor.contains(u"nvidia"_q) || renderer.contains(u"nvidia"_q) || renderer.contains(u"geforce"_q))
         return indexOfVendor(0x10DE);
+    if (vendor.contains(u"intel"_q)) // before "ati", which is also in "corporation"
+        return indexOfVendor(0x8086);
     if (vendor.contains(u"ati"_q) || vendor.contains(u"amd"_q) || renderer.contains(u"radeon"_q))
         return indexOfVendor(0x1002);
-    if (vendor.contains(u"intel"_q))
-        return indexOfVendor(0x8086);
     return -1;
 }
 

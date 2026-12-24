@@ -23,8 +23,8 @@ enum class VerticalAlignment;           enum class HorizontalAlignment;
 enum class CodecId;                     enum class FramebufferObjectFormat;
 enum class Rotation;
 class AudioObject;                      class VideoObject;
-class YouTubeDL;                        struct AudioDevice;
-class YleDL;                            class AudioEqualizer;
+struct AudioDevice;
+class AudioEqualizer;
 class StreamTrack;                      class SubtitleObject;
 class OpenGLFramebufferObject;          class SubtitleRenderer;
 class SubCompModel;                     class MrlState;
@@ -84,8 +84,6 @@ class PlayEngine : public QObject {
     Q_PROPERTY(bool hasVideo READ hasVideo NOTIFY hasVideoChanged)
     Q_PROPERTY(EditionChapterObject* chapter READ chapter NOTIFY chapterChanged)
     Q_PROPERTY(EditionChapterObject* edition READ edition NOTIFY editionChanged)
-    Q_PROPERTY(StreamingFormatObject *streamingFormat READ streamingFormat NOTIFY streamingFormatChanged)
-    Q_PROPERTY(QQmlListProperty<StreamingFormatObject> streamingFormats READ streamingFormatList NOTIFY streamingFormatsChanged)
     Q_PROPERTY(QQmlListProperty<EditionChapterObject> chapters READ chapterList NOTIFY chaptersChanged)
     Q_PROPERTY(QQmlListProperty<EditionChapterObject> editions READ editionList NOTIFY editionsChanged)
 public:
@@ -232,12 +230,6 @@ public:
     auto setChannelLayout(ChannelLayout layout) -> void;
     auto chapterList() const -> QQmlListProperty<EditionChapterObject>;
     auto editionList() const -> QQmlListProperty<EditionChapterObject>;
-    auto streamingFormatList() const ->QQmlListProperty<StreamingFormatObject>;
-    auto streamingFormat() const -> StreamingFormatObject*;
-    auto streamingFormats() const -> const QVector<StreamingFormatObject*>&;
-    auto setStreamingFormat(const QString &id) -> void;
-    auto setYle(YleDL *yle) -> void;
-    auto setYouTube(YouTubeDL *yt) -> void;
     auto sendMouseClick(const QPointF &pos) -> void;
     auto sendMouseMove(const QPointF &pos) -> void;
     auto isMouseInButton() const -> bool;
@@ -254,6 +246,7 @@ public:
     auto setAudioEqualizerEnabled(bool on) -> void; // off: bypassed, keeps the gains
     auto audioDeviceList() const -> QList<AudioDevice>;
     auto stop() -> void;
+    auto loadPaused(const Mrl &mrl, int time) -> void; // shows the picture at this time
     auto reload() -> void;
     auto pause() -> void;
     auto unpause() -> void;
@@ -373,8 +366,6 @@ signals:
     void framebufferObjectFormatChanged(FramebufferObjectFormat format);
     void audioOnlyChanged(bool audioOnly);
     void subtitleUpdated(int time);
-    void streamingFormatChanged();
-    void streamingFormatsChanged();
     void videoScreenRectChanged(const QRectF &rect);
 private:
     auto setVideoTrackSelected(int id, bool s) -> void;

@@ -80,8 +80,8 @@ static auto loadWindowGeometry(MainWindow *w, const QPointF &p, const QSize &s) 
 {
     if (s.isValid()) {
         auto screen = w->screen()->availableVirtualSize();
-        const int x = screen.width() * p.x();
-        const int y = screen.height() * p.y();
+        const int x = qRound(screen.width() * p.x());
+        const int y = qRound(screen.height() * p.y());
         w->setGeometry(QRect({x, y}, s));
     } else
         w->resize(400, 300);

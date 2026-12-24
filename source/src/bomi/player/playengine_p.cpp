@@ -299,6 +299,15 @@ auto PlayEngine::Data::waitTrt(const QString &marker) -> void
             updateFrameGen();
             return;
         }
+        // the other one gave up (canceled or failed): build it here
+        QLockFile lock(QString(trtWaitMarker).replace(QRegularExpression(u"\\.ok$"_q), u".lock"_q));
+        lock.setStaleLockTime(0);
+        if (lock.tryLock(0)) {
+            lock.unlock();
+            trtWaitMarker.clear();
+            updateFrameGen();
+            return;
+        }
         QTimer::singleShot(3000, p, [this] () { if (!trtWaitMarker.isEmpty()) { const auto m = trtWaitMarker; trtWaitMarker.clear(); waitTrt(m); } });
     };
     QTimer::singleShot(3000, p, poll);
@@ -523,7 +532,7 @@ auto PlayEngine::Data::loadfile(const Mrl &mrl, bool resume, const QString &sub)
     if (file.isEmpty())
         return;
     OptionList opts;
-    opts.add("pause"_b, p->isPaused() || hasImage);
+    opts.add("pause"_b, p->isPaused() || hasImage || startPaused);
     opts.add("resume-playback", resume);
     if (!sub.isEmpty())
         opts.add("sub-files", sub.toUtf8(), true);
@@ -573,6 +582,8 @@ auto PlayEngine::Data::onLoad() -> void
     mutex.lock();
     auto reload = this->reload;
     this->reload = -1;
+    const int startAt = this->startAt;
+    this->startAt = -1;
     mutex.unlock();
 
     bool found = false, resume = false;
@@ -698,6 +709,8 @@ auto PlayEngine::Data::onLoad() -> void
         edition = local->edition();
     else
         start = -1;
+    if (startAt > 0)
+        start = startAt;
 
     const auto deint = local->video_deinterlacing() != DeintMode::None;
     mpv.setAsync("speed", local->play_speed());
@@ -740,59 +753,8 @@ auto PlayEngine::Data::onLoad() -> void
         }
     }
 
-    if (file.data.startsWith("http://"_a, QCI) || file.data.startsWith("https://"_a, QCI)) {
+    if (file.data.startsWith("http://"_a, QCI) || file.data.startsWith("https://"_a, QCI))
         file = QUrl(file).toString(QUrl::FullyEncoded);
-        if (file != ytResult.mrl)
-            ytResult.clear();
-        if (yle && yle->supports(file)) {
-            if (yle->run(file)) {
-                start = -1;
-                file = yle->url();
-            }
-        } else if (ytResult.mrl == file || (youtube && youtube->run(file))) {
-            mpv.setAsync("file-local-options/cookies", true);
-            mpv.setAsync("file-local-options/cookies-file", MpvFile(youtube->cookies()).toMpv());
-            mpv.setAsync("file-local-options/user-agent", youtube->userAgent().toUtf8());
-            auto &r = ytResult;
-            if (r.mrl != file)
-                r = youtube->result();
-            if (!r.title.isEmpty())
-                mpv.setAsync("file-local-options/media-title", r.title.toUtf8());
-            if (r.duration > 0)
-                t.duration = r.duration;
-            if (r.live)
-                start = -1;
-            if (r.videos.isEmpty()) {
-                if (!r.url.isEmpty())
-                    file = r.url;
-            } else {
-                int idx = -1;
-                mutex.lock();
-                const auto selection = r.selection;
-                mutex.unlock();
-                if (!selection.isEmpty()) {
-                    for (int i = 0; i < r.videos.size(); ++i) {
-                        if (r.videos[i].id() == selection) {
-                            idx = i;
-                            break;
-                        }
-                    }
-                }
-                if (idx < 0)
-                    idx = std::max(0, youtube->select(r.videos));
-                const auto &video = r.videos[idx];
-                mutex.lock();
-                r.selection = video.id();
-                mutex.unlock();
-                file = video.url();
-                if (video.isDash() && r.audio.isValid()) {
-                    mpv.setAsync("file-local-options/audio-files", r.audio.url().toUtf8());
-                    mpv.setAsync("file-local-options/demuxer-lavf-o", "fflags=+ignidx"_b);
-                }
-            }
-        }
-    } else
-        ytResult.clear();
 
     if (local->d->disc) {
         file = mrl.titleMrl(edition >= 0 ? edition : -1).toString();
@@ -809,7 +771,7 @@ auto PlayEngine::Data::onLoad() -> void
 
     mpv.setAsync("stream-open-filename", file.toMpv());
     mpv.flush();
-    _PostEvent(p, SyncMrlState, t.local, loads, ytResult);
+    _PostEvent(p, SyncMrlState, t.local, loads);
     t.local.clear();
 
     mutex.lock();
@@ -1121,34 +1083,10 @@ auto PlayEngine::Data::request() -> void
         select(StreamSubtitle);
         mpv.flush();
         _PostEvent(p, StartPlayback, editions, edition);
-        QByteArray path;
-        if (!ytResult.videos.isEmpty()) {
-            int idx = -1;
-            for (int i = ytResult.videos.size() - 1; i >= 0; --i) {
-                const auto &video = ytResult.videos[i];
-                if (video.height() >= 200 && video.extension() == "webm"_a) {
-                    idx = i;
-                    break;
-                }
-            }
-            if (idx < 0) {
-                for (int i = ytResult.videos.size() - 1; i >= 0; --i) {
-                    if (ytResult.videos[i].height() >= 200) {
-                        idx = i;
-                        break;
-                    }
-                }
-            }
-            if (idx < 0)
-                idx = ytResult.videos.size() - 1;
-            path = ytResult.videos[idx].url().toUtf8();
-        } else {
-            auto file = mpv.get<MpvFile>("stream-open-filename");
-            if (disc && edition.number >= 0)
-                file = Mrl(file).titleMrl(edition.number).toString();
-            path = file.toMpv();
-        }
-        preview->load(path);
+        auto file = mpv.get<MpvFile>("stream-open-filename");
+        if (disc && edition.number >= 0)
+            file = Mrl(file).titleMrl(edition.number).toString();
+        preview->load(file.toMpv());
     });
     mpv.request(MPV_EVENT_END_FILE, [=] (mpv_event *e) {
         preview->unload();
@@ -1240,8 +1178,7 @@ auto PlayEngine::Data::process(QEvent *event) -> void
     case SyncMrlState: {
         QSharedPointer<MrlState> ms;
         QVector<SubComp> loads;
-        YouTubeDL::Result ytr;
-        _TakeData(event, ms, loads, ytr);
+        _TakeData(event, ms, loads);
         emit p->beginSyncMrlState();
         params.m_mutex = nullptr;
         sr->setComponents(loads);
@@ -1252,16 +1189,6 @@ auto PlayEngine::Data::process(QEvent *event) -> void
         params.m_mutex = &mutex;
         emit p->endSyncMrlState();
         history->update(&params, false);
-
-        qDeleteAll(info.streamings);
-        info.streamings.clear();
-        for (auto &fmt : ytr.videos) {
-            if (ytr.selection == fmt.id())
-                info.streaming.set(fmt.id(), fmt.description());
-            info.streamings.push_back(new StreamingFormatObject(fmt.id(), fmt.description()));
-        }
-        emit p->streamingFormatsChanged();
-        emit p->streamingFormatChanged();
         break;
     } default:
         break;

@@ -43,8 +43,6 @@ MainWindow::MainWindow()
 
     d->playlist.setDownloader(&d->downloader);
     d->e.setHistory(&d->history);
-    d->e.setYouTube(&d->youtube);
-    d->e.setYle(&d->yle);
     d->e.run();
 
     d->initContextMenu();
@@ -173,7 +171,7 @@ auto MainWindow::playlist() const -> PlaylistModel*
 auto MainWindow::exit() -> void
 {
     static bool done = false;
-    if (!done) {
+    if (!done && d->canExit()) {
         OS::setScreensaverEnabled(true);
         d->commitData();
         cApp.quit();
@@ -241,6 +239,8 @@ auto MainWindow::setFullScreen(bool full, bool updateLastGeometry) -> void
         return;
     if (updateLastGeometry && !d->adapter->isFullScreen())
         d->as.updateLastWindowGeometry(this);
+    if (full)
+        d->startedInFullScreen = !updateLastGeometry;
     d->e.beginVideoTransition();
     d->adapter->setFullScreen(full);
 }

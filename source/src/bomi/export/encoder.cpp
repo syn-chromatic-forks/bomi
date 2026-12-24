@@ -323,6 +323,8 @@ auto Encoder::probe(const QString &path) -> Input
     const int i = e >= 0 ? av_find_best_stream(in, AVMEDIA_TYPE_VIDEO, -1, -1, nullptr, 0) : e;
     if (i < 0)
         input.error = "The video could not be opened: "_a % avError(i);
+    else if (in->streams[i]->disposition & AV_DISPOSITION_ATTACHED_PIC)
+        input.error = u"This file only has sound and a cover picture"_q;
     else {
         const auto s = in->streams[i];
         const auto sar = av_guess_sample_aspect_ratio(in, s, nullptr);
