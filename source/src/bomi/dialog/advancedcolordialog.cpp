@@ -43,7 +43,10 @@ AdvancedColorDialog::AdvancedColorDialog(PlayEngine *engine, QWidget *parent)
     : QDialog(parent), d(new Data)
 {
     d->engine = engine;
-    d->iniPath = QCoreApplication::applicationDirPath() % "/advanced-color.ini"_a;
+    d->iniPath = _WritablePath(Location::Config) % "/advanced-color.ini"_a;
+    const QString old = QCoreApplication::applicationDirPath() % "/advanced-color.ini"_a; // until 2.0
+    if (!QFile::exists(d->iniPath))
+        QFile::rename(old, d->iniPath);
     setWindowTitle(tr("Advanced Colour Editor"));
     QSettings ini(d->iniPath, QSettings::IniFormat);
     auto tabs = new QTabWidget;

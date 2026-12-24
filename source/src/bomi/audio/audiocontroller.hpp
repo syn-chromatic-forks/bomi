@@ -32,6 +32,7 @@ public:
     auto setChannelLayoutMap(const ChannelLayoutMap &map) -> void;
     auto setOutputChannelLayout(ChannelLayout layout) -> void;
     auto setEqualizer(const AudioEqualizer &eq) -> void;
+    auto setEqualizerEnabled(bool on) -> void;
     auto inputFormat() const -> AudioFormat;
     auto outputFormat() const -> AudioFormat;
     auto samplerate() const -> int;

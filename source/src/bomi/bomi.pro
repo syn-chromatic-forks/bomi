@@ -82,6 +82,8 @@ RESOURCES += rsclist.qrc
 HEADERS += \
     os/gpuinfo.hpp \
     misc/addons.hpp \
+    audio/equalizerstate.hpp \
+    widget/switchbutton.hpp \
     widget/addonwidget.hpp \
     dialog/advancedcolordialog.hpp \
 	stdafx.hpp \
@@ -472,6 +474,8 @@ SOURCES += \
     os/os.cpp \
     os/gpuinfo.cpp \
     misc/addons.cpp \
+    audio/equalizerstate.cpp \
+    widget/switchbutton.cpp \
     widget/addonwidget.cpp \
     dialog/advancedcolordialog.cpp \
     enum/codecid.cpp \

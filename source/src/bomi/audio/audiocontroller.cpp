@@ -20,6 +20,7 @@ struct AudioController::Data {
     ChannelLayout layout = ChannelLayout::_2_0;
     ChannelLayoutMap map = ChannelLayoutMap::default_();
     AudioEqualizer eq;
+    bool eqEnabled = true;
     AudioNormalizerOption normalizerOption = AudioNormalizerOption::default_();
     AudioFormat in, out;
     mp_chmap inChmap;
@@ -101,7 +102,7 @@ auto AudioController::filterChain(bool tempoScaler, bool normalizer, ChannelLayo
                      + ":r=" + num(o.use_rms ? qBound(0.0, o.target, 1.0) : 0.0) + ']');
         fs.push_back("@bomigainout:" + astats);
     }
-    if (!d->eq.isZero()) {
+    if (d->eqEnabled && !d->eq.isZero()) {
         QByteArray eq;
         for (int i = 0; i < d->eq.size(); ++i) {
             const auto db = qBound(d->eq.min(), d->eq[i], d->eq.max());
@@ -219,6 +220,12 @@ auto AudioController::setChannelLayoutMap(const ChannelLayoutMap &map) -> void
 auto AudioController::setOutputChannelLayout(ChannelLayout layout) -> void
 {
     if (_Change(d->layout, layout))
+        rebuild();
+}
+
+auto AudioController::setEqualizerEnabled(bool on) -> void
+{
+    if (_Change(d->eqEnabled, on))
         rebuild();
 }
 

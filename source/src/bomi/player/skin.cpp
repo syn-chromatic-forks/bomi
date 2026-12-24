@@ -19,6 +19,7 @@ Skin::Data::Data() {
     append(QString::fromLocal8Bit(BOMI_SKINS_PATH), dirs);
     append(QDir::homePath() % "/.bomi/skins"_a, dirs);
     append(qApp->applicationDirPath() % "/skins"_a, dirs);
+    append(_WritablePath(Location::Config, false) % "/skins"_a, dirs); // your own ones
     auto path = qgetenv("BOMI_SKINS_PATH");
     if (!path.isEmpty())
         append(QString::fromLocal8Bit(path.data(), path.size()), dirs);

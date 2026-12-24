@@ -81,6 +81,7 @@ auto registerType() -> void
     qRegisterMetaType<QVector<int>>("QVector<int>");
     qRegisterMetaType<StreamList>("StreamList");
     qRegisterMetaType<AudioFormat>("AudioFormat");
+    qRegisterMetaType<AudioEqualizer>("AudioEqualizer");
     qRegisterMetaType<QVector<QMetaProperty>>();
     qRegisterMetaType<ChannelLayoutMap>();
     qRegisterMetaType<QList<MatchString>>();

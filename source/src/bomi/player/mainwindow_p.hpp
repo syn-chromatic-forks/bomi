@@ -63,6 +63,7 @@ using MSig = Signal<MrlState>;
 class SubtitleFindDialog;               class SnapshotDialog;
 class PrefDialog;                       class SubtitleViewer;
 class TrayIcon;                         class AudioEqualizerDialog;
+class EqualizerState;
 class IntrplDialog;                     class VideoColorDialog;
 class EncoderDialog;                    class FileNameGenerator;
 
@@ -110,6 +111,7 @@ struct MainWindow::Data {
     QSharedPointer<SnapshotDialog> snapshot;
     QSharedPointer<SubtitleViewer> sview;
     QSharedPointer<AudioEqualizerDialog> eq;
+    EqualizerState *eqState = nullptr;
     QSharedPointer<VideoColorDialog> color;
     QSharedPointer<IntrplDialog> intrpl, chroma, intrplDown;
     QSharedPointer<EncoderDialog> encoder;

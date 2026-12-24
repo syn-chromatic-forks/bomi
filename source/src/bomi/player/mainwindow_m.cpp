@@ -9,6 +9,7 @@
 #include "dialog/mbox.hpp"
 #include "dialog/advancedcolordialog.hpp"
 #include "dialog/audioequalizerdialog.hpp"
+#include "audio/equalizerstate.hpp"
 #include "dialog/videocolordialog.hpp"
 #include "dialog/urldialog.hpp"
 #include "dialog/openmediafolderdialog.hpp"
@@ -699,11 +700,24 @@ auto MainWindow::Data::plugMenu() -> void
     PLUG_FLAG(audio(u"volume"_q)[u"mute"_q], audio_muted, setAudioMuted);
     connect(audio[u"equalizer"_q], &QAction::triggered, p, [=] () {
         if (!eq) {
-            eq = dialog<AudioEqualizerDialog>();
-            eq->setUpdateFunc([=] (auto &eq) { e.setAudioEqualizer(eq); });
+            eq = dialog<AudioEqualizerDialog>(eqState);
         }
-        eq->setEqualizer(e.params()->audio_equalizer());
         eq->show();
+    });
+    eqState = new EqualizerState(p);
+    connect(eqState, &EqualizerState::gainsChanged, p, [=] () { e.setAudioEqualizer(eqState->current()); });
+    // another file, when Preferences > Playback remembers the equalizer per file
+    connect(e.params(), &MrlState::audio_equalizer_changed, eqState, &EqualizerState::sync);
+    auto eqOn = audio[u"equalizer-on"_q];
+    eqOn->setChecked(eqState->isEnabled());
+    e.setAudioEqualizerEnabled(eqState->isEnabled());
+    connect(eqOn, &QAction::triggered, p, [=] (bool on) {
+        eqState->setEnabled(on);
+        showMessage(tr("Audio Equalizer"), on);
+    });
+    connect(eqState, &EqualizerState::enabledChanged, p, [=] (bool on) {
+        eqOn->setChecked(on);
+        e.setAudioEqualizerEnabled(on);
     });
     PLUG_STEP(audio(u"sync"_q).g(), audio_sync, setAudioSync);
     PLUG_STEP(audio(u"amp"_q).g(), audio_amplifier, setAudioAmp);

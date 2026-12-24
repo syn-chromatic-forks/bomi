@@ -44,6 +44,11 @@
   folder is applied at the next start.
 - Engine names don't contain the path: moving the folder doesn't rebuild them.
 
+## Equalizer
+- `EqualizerState` (`config/equalizer.json`) has the presets, the bypass switch and unsaved changes. The gains that play
+  are `MrlState::audio_equalizer`, so Preferences > Playback decides if they are remembered per file.
+- New settings belong in `_WritablePath(Location::Config)`, never next to the exe: that folder is what people back up.
+
 ## Loops and playlists
 - Repeat with one file: mpv's `loop-file`, files up to 1.5 GB kept in RAM.
 - Next local file: appended to mpv's playlist (`prefetch-playlist`). `Mpv::holdFrame` keeps the last picture until the

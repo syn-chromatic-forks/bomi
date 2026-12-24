@@ -1,6 +1,6 @@
 #!/bin/bash
 # Puts the finished, portable player into bomi-build. Called by build.sh.
-# Never touches your settings (bomi.ini, config, advanced-color.ini) or your downloads (downloads, older builds: vapoursynth).
+# Never touches your settings (bomi.ini, config) or your downloads (downloads, older builds: vapoursynth).
 set -e
 qt=/ucrt64/qt5-static/share/qt5/qml
 mkdir -p "$OUT/tools"

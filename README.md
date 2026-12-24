@@ -34,6 +34,14 @@ The first build takes a while. Later builds only redo what changed.
 
 If MSYS2 is somewhere unusual, set the `MSYS2_ROOT` environment variable to its folder.
 
+## Settings and backup
+
+Everything you set up is in the `config` folder next to `bomi.exe`: preferences, shortcuts, equalizer presets
+(`equalizer.json`), colours (`advanced-color.ini`), history and the last playlist. To back it up or move it to another
+Bomi, close Bomi and copy that folder. Your own skins go into `config\skins`.
+
+Not in there: the GPU you chose for rendering and file associations (Windows stores those), and the downloads.
+
 ## Frame generation downloads
 
 Bomi works without them and never downloads anything by itself. **Preferences > Downloads** installs, removes and
