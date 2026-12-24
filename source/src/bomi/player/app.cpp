@@ -11,6 +11,7 @@
 #include "os/os.hpp"
 #include <clocale>
 #include <QStyleFactory>
+#include "misc/apptheme.hpp"
 #include <QMenuBar>
 #include <QFileOpenEvent>
 #include <QJsonDocument>
@@ -314,6 +315,7 @@ App::App(int &argc, char **argv)
         setStyle(QStyleFactory::create(name));
     };
     makeStyle();
+    d->styleName = style()->objectName();
     connect(&d->connection, &LocalConnection::messageReceived,
             this, &App::handleMessage);
 }
@@ -546,10 +548,11 @@ auto App::setStyleName(const QString &name) -> void
 {
     if (!d->styleNames.contains(name, Qt::CaseInsensitive))
         return;
-    if (style()->objectName().compare(name, Qt::CaseInsensitive) == 0)
+    if (d->styleName.compare(name, Qt::CaseInsensitive) == 0)
         return;
-    setStyle(QStyleFactory::create(name));
-    d->styleName = style()->objectName();
+    d->styleName = name.toLower();
+    if (!AppTheme::isDark()) // dark mode has its own style
+        setStyle(QStyleFactory::create(name));
 }
 
 auto App::setUnique(bool unique) -> void
@@ -559,7 +562,7 @@ auto App::setUnique(bool unique) -> void
 
 auto App::styleName() const -> QString
 {
-    return style()->objectName();
+    return d->styleName;
 }
 
 auto App::isUnique() const -> bool

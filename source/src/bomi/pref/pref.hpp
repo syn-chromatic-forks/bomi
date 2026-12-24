@@ -181,6 +181,7 @@ private:
     P0(bool, app_use_local_config, false);
     P1(Locale, app_locale, {}, "locale");
     P1(QString, app_style, {}, "value");
+    P1(int, app_theme, 0, "currentIndex") // 0 follow Windows, 1 light, 2 dark
     P0(LogOption, app_log_option, LogOption::default_())
     P1(QFont, app_font, {}, "currentFont")
     P1(QFont, app_fixed_font, {}, "currentFont")

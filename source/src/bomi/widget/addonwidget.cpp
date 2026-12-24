@@ -1,5 +1,6 @@
 #include "addonwidget.hpp"
 #include "misc/addons.hpp"
+#include "misc/apptheme.hpp"
 #include "dialog/mbox.hpp"
 #include <QDesktopServices>
 #include <QFileDialog>
@@ -113,6 +114,7 @@ AddonWidget::~AddonWidget()
 
 auto AddonWidget::refresh() -> void
 {
+    const bool dark = AppTheme::isDark();
     auto addons = Addons::instance();
     const auto folder = QDir::toNativeSeparators(addons->folder());
     if (d->folder->text() != folder)
@@ -166,12 +168,12 @@ auto AddonWidget::refresh() -> void
         case Addons::Failed:
             text = s.error;
             action = tr("Retry");
-            color = u"color: #d0402b;"_q;
+            color = dark ? u"color: #ff7a66;"_q : u"color: #d0402b;"_q;
             break;
         case Addons::Installed:
             text = tr("Installed");
             action = tr("Remove");
-            color = u"color: #3f9142;"_q;
+            color = dark ? u"color: #7cc47f;"_q : u"color: #3f9142;"_q;
             break;
         case Addons::Moving:
             text = tr("Moving the files, %1").arg(amount);

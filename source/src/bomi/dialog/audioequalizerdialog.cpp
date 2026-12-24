@@ -32,7 +32,7 @@ struct AudioEqualizerDialog::Data {
         if (divider) {
             auto line = new QFrame;
             line->setFixedHeight(1);
-            line->setStyleSheet(u"background: #a0a0a0;"_q);
+            line->setStyleSheet(u"background: palette(mid);"_q);
             layout->addWidget(line);
         }
         // a widget, because the style draws items that can't be selected in light gray

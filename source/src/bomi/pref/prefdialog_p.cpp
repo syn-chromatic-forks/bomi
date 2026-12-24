@@ -156,6 +156,7 @@ auto PrefDelegate::drawHeader(QPainter *painter, const QRect &rect,
 
     // Draw text
     painter->setFont(bold_font);
+    painter->setPen(palette.color(QPalette::Text));
     painter->drawText(text_rect, text);
 
     // Draw a line underneath

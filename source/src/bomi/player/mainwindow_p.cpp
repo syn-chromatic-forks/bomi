@@ -24,6 +24,7 @@
 #include <QProcess>
 #include "os/gpuinfo.hpp"
 #include "misc/addons.hpp"
+#include "misc/apptheme.hpp"
 #include "pref/prefdialog.hpp"
 #include <QScreen>
 
@@ -882,6 +883,7 @@ auto MainWindow::Data::applyPref() -> void
 {
     pref.save();
     const Pref &p = pref;
+    AppTheme::setMode(p.app_theme());
     setUpscaler(p.video_upscaler(), false);
     setUpscalerStats(p.video_upscaler_stats(), false);
     setRenderScale(p.video_render_scale(), false);

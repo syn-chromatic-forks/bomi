@@ -1938,6 +1938,43 @@
              </item>
             </layout>
            </item>
+           <item row="2" column="0">
+            <widget class="QLabel" name="label_app_theme">
+             <property name="text">
+              <string>Theme:</string>
+             </property>
+            </widget>
+           </item>
+           <item row="2" column="1">
+            <layout class="QHBoxLayout" name="horizontalLayout_app_theme">
+             <item>
+              <widget class="QComboBox" name="app_theme">
+               <item>
+                <property name="text">
+                 <string>Follow Windows</string>
+                </property>
+               </item>
+               <item>
+                <property name="text">
+                 <string>Light</string>
+                </property>
+               </item>
+               <item>
+                <property name="text">
+                 <string>Dark</string>
+                </property>
+               </item>
+              </widget>
+             </item>
+             <item>
+              <widget class="QLabel" name="label_app_theme_note">
+               <property name="text">
+                <string>(Window style is used by the light theme)</string>
+               </property>
+              </widget>
+             </item>
+            </layout>
+           </item>
           </layout>
          </item>
          <item>

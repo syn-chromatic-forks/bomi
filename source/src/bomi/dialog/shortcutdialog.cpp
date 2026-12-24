@@ -126,7 +126,7 @@ auto ShortcutDialog::keyReleaseEvent(QKeyEvent *event) -> void
         const auto key = d->input.toString(QKeySequence::NativeText);
         d->setOk(desc.isEmpty());
         if (desc.isEmpty()) {
-            d->edit->setStyleSheet(u"color: black"_q);
+            d->edit->setStyleSheet(QString());
             d->edit->setText(key);
         } else {
             d->edit->setText(tr("'%1' is already bound to '%2'").arg(key, desc));
