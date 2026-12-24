@@ -22,13 +22,26 @@ struct AudioEqualizerDialog::Data {
     QStringList shown; // user presets in the list
     bool filling = false;
 
-    auto addHeader(const QString &text) -> void
+    auto addHeader(const QString &text, bool divider) -> void
     {
-        auto item = new QListWidgetItem(text, list);
+        auto header = new QWidget;
+        auto layout = new QVBoxLayout(header);
+        layout->setContentsMargins(4, divider ? 10 : 6, 4, 5);
+        layout->setSpacing(10);
+        if (divider) {
+            auto line = new QFrame;
+            line->setFixedHeight(1);
+            line->setStyleSheet(u"background: #a0a0a0;"_q);
+            layout->addWidget(line);
+        }
+        // a widget, because the style draws items that can't be selected in light gray
+        auto label = new QLabel("<b>"_a % text.toHtmlEscaped() % "</b>"_a);
+        label->setForegroundRole(QPalette::Text);
+        layout->addWidget(label);
+        auto item = new QListWidgetItem(list);
         item->setFlags(Qt::NoItemFlags);
-        auto font = item->font();
-        font.setBold(true);
-        item->setFont(font);
+        item->setSizeHint(header->sizeHint());
+        list->setItemWidget(item, header);
     }
     auto addPreset(const QString &key) -> void
     {
@@ -43,12 +56,12 @@ struct AudioEqualizerDialog::Data {
         if (list->count() == 0 || shown != names) {
             shown = names;
             list->clear();
-            addHeader(tr("My presets"));
+            addHeader(tr("My presets"), false);
             for (auto &name : names)
                 addPreset(EqualizerState::userKey(name));
             if (names.isEmpty())
                 (new QListWidgetItem(tr("  none yet"), list))->setFlags(Qt::NoItemFlags);
-            addHeader(tr("Built-in"));
+            addHeader(tr("Built-in"), true);
             for (int i = 0; i < Eq::MaxPreset; ++i)
                 addPreset(EqualizerState::builtinKey(i));
         }
@@ -162,21 +175,25 @@ AudioEqualizerDialog::AudioEqualizerDialog(EqualizerState *state, QWidget *paren
     auto body = new QHBoxLayout;
     auto left = new QVBoxLayout;
     d->list = new QListWidget;
-    d->list->setFixedWidth(fontMetrics().averageCharWidth() * 32);
+    d->list->setMinimumWidth(fontMetrics().averageCharWidth() * 32);
+    // the style's own selection is hardly visible while the sliders have the focus
+    d->list->setStyleSheet(u"QListWidget::item { padding: 2px 4px; }"
+                            "QListWidget::item:selected { background: #d9772e; color: white; }"_q);
     auto add = new QPushButton(tr("New..."));
     add->setToolTip(tr("Save the current sliders as a new preset"));
     d->rename = new QPushButton(tr("Rename..."));
     d->remove = new QPushButton(tr("Delete"));
     auto buttons = new QHBoxLayout;
     for (auto button : { add, d->rename, d->remove }) {
-        button->setMinimumWidth(10);
+        button->setMinimumWidth(button->fontMetrics().horizontalAdvance(button->text()) + 24);
         buttons->addWidget(button);
     }
     for (auto button : { add, d->rename, d->remove, d->save, d->revert })
         button->setAutoDefault(false); // Enter must not save or delete
     left->addWidget(d->list);
     left->addLayout(buttons);
-    body->addLayout(left);
+    body->addLayout(left, 1);
+    body->addSpacing(8);
 
     auto font = this->font();
     font.setPointSizeF(font.pointSizeF()*0.8);
@@ -185,7 +202,7 @@ AudioEqualizerDialog::AudioEqualizerDialog(EqualizerState *state, QWidget *paren
         auto s = d->sliders[i] = new QSlider(Qt::Vertical);
         s->setRange(Eq::min() * Factor, Eq::max() * Factor);
         s->setFixedWidth(w);
-        s->setMinimumHeight(220);
+        s->setMinimumHeight(300);
         const auto f = Eq::freqeuncy(i);
         const QString fq = f < 999.9 ? QString(QString::number(f) % "Hz"_a)
                                      : QString(QString::number(f/1000.0) % "kHz"_a);
