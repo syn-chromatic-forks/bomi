@@ -299,6 +299,7 @@ public:
     auto setFrameGenGpu(int gpu) -> void;
     auto setRtxOutputFast(bool fast) -> void;
     auto setFrameGenMotion(int mode) -> void;
+    auto beginVideoTransition() -> void; // before the window goes fullscreen or back
     auto setLoopFile(bool on) -> void;
     auto setNextMrl(const Mrl &next, bool tryResume) -> void;
     auto setFrameGenBackend(int backend, int trtModel) -> void;

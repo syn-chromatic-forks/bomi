@@ -241,6 +241,7 @@ auto MainWindow::setFullScreen(bool full, bool updateLastGeometry) -> void
         return;
     if (updateLastGeometry && !d->adapter->isFullScreen())
         d->as.updateLastWindowGeometry(this);
+    d->e.beginVideoTransition();
     d->adapter->setFullScreen(full);
 }
 

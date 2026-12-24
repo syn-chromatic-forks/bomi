@@ -34,6 +34,7 @@ auto Mpv::e2l(int error) -> Log::Level
 struct Mpv::Data {
     Mpv *p = nullptr;
     mpv_render_context *gl = nullptr;   // libmpv render API (replaces opengl-cb)
+    QAtomicInt blocking = 1;
     QAtomicInt hold = 0;                 // keep the last picture until the next file's first frame
     QElapsedTimer holdTimer;
     std::atomic<bool> timing{false};
@@ -152,6 +153,8 @@ auto Mpv::setUpdateCallback(std::function<void ()> &&cb) -> void
         mpv_render_context_set_update_callback(d->gl, mpvUpdate, &d->update);
 }
 
+auto Mpv::setRenderBlocking(bool on) -> void { d->blocking.storeRelease(on); }
+
 auto Mpv::holdFrame() -> void
 {
     d->holdTimer.start();
@@ -173,10 +176,11 @@ auto Mpv::render(OpenGLFramebufferObject *frame, OpenGLFramebufferObject *osd, c
     }
     if (frame && d->gl) {
         mpv_opengl_fbo fbo{ (int)frame->id(), frame->width(), frame->height(), 0 };
-        int flip = 0;
+        int flip = 0, block = d->blocking.loadAcquire();
         mpv_render_param params[] = {
             { MPV_RENDER_PARAM_OPENGL_FBO, &fbo },
             { MPV_RENDER_PARAM_FLIP_Y, &flip },
+            { MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME, &block },
             { MPV_RENDER_PARAM_INVALID, nullptr }
         };
         // GL_TIMESTAMP / GL_QUERY_RESULT_AVAILABLE / GL_QUERY_RESULT

@@ -138,7 +138,13 @@ PlayEngine::PlayEngine()
             [=] () { if (_Change(d->end_s, end()/1000)) emit end_sChanged(); });
 
     connect(d->vr, &VideoRenderer::screenRectChanged, this, &PlayEngine::videoScreenRectChanged);
-    connect(d->vr, &VideoRenderer::screenRectChanged, this, [=] () { d->updateRtx(); });
+    connect(d->vr, &VideoRenderer::screenRectChanged, this, [=] () { if (!d->resizing) d->updateRtx(); });
+    connect(d->vr, &VideoRenderer::resizingChanged, this, [=] (bool on) {
+        d->resizing = on;
+        d->mpv.setRenderBlocking(!on);
+        if (!on)
+            d->updateRtx();
+    });
     auto checkDeint = [=] () {
         auto act = Unavailable;
         if (d->vp->isInputInterlaced())
@@ -1176,6 +1182,8 @@ auto PlayEngine::setNextMrl(const Mrl &next, bool tryResume) -> void
 {
     d->queueNextFile(next, tryResume);
 }
+
+auto PlayEngine::beginVideoTransition() -> void { d->vr->beginTransition(); }
 
 auto PlayEngine::setLoopFile(bool on) -> void
 {

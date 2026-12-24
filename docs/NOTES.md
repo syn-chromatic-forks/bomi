@@ -20,6 +20,9 @@
 - mpv only applies the video margins (subtitles in the black bars) with `keepaspect=yes`, so Bomi forces the aspect
   of its own video box. Read a video's size from `video-dec-params`, never from the output params: those contain
   the forced aspect, which then sticks to the next file.
+- `VideoRenderer` keeps showing the last image while the window changes its size, with the video's part of it moved to
+  the right place (`updateFrameCoords`), and draws in the new size when that has settled (`commit`). mpv centers the
+  video itself; it only gets margins for zoom, offset and crop, because options reach it later than the new size.
 - `vo-passes` needs advanced control, which can block the render thread. GPU times come from `GL_TIMESTAMP` queries.
 
 ## Hardware decoding

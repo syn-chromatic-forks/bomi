@@ -63,6 +63,8 @@ public:
     auto videoFboSize() const -> QSize; // size of the video area mpv renders (stats)
     auto setOsdVisible(bool visible) -> void;
     auto updateAll() -> void;
+    // call before the window goes fullscreen or back: the video glides to its new place
+    auto beginTransition() -> void;
     Q_INVOKABLE QRectF mapFromVideo(const QRect &rect);
     Q_INVOKABLE void resetMpvBox();
 signals:
@@ -74,6 +76,7 @@ signals:
     // aspect: width/height of the video box before rotation (for mpv's video-aspect-override)
     void mpvMarginsChanged(bool enabled, const QRectF &ratios, double aspect);
     void alignmentChanged(int alignment);
+    void resizingChanged(bool resizing);
 private:
     auto initializeGL() -> void final;
     auto finalizeGL() -> void final;
@@ -96,6 +99,9 @@ private:
     struct Node;
 
     auto render(VideoShaderData *data) -> void;
+    auto updateFrameCoords() -> void;
+    auto commit() -> void;
+    auto setResizing(bool on) -> void;
 
     struct Data;
     Data *d;

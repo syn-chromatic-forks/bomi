@@ -9,6 +9,7 @@
 #include "enum/rotation.hpp"
 #include <QQmlProperty>
 #include <QQuickWindow>
+#include <QElapsedTimer>
 
 DECLARE_LOG_CONTEXT(Video)
 
@@ -72,6 +73,8 @@ struct VideoRenderer::VideoShaderIface : public VideoRenderer::ShaderIface {
                 uniform vec2 texel;
                 uniform float ss;
                 vec4 fetchFrame(vec2 c) {
+                    if (c.x < 0.0 || c.y < 0.0 || c.x > 1.0 || c.y > 1.0)
+                        return vec4(0.0, 0.0, 0.0, 1.0);
                     if (ss < 1.01)
                         return texture2D(frameTex, c);
                     float taps = ceil(ss);
@@ -112,6 +115,8 @@ struct VideoRenderer::VideoShaderIface : public VideoRenderer::ShaderIface {
                 uniform vec2 texel;
                 uniform float ss;
                 vec4 fetchFrame(vec2 c) {
+                    if (c.x < 0.0 || c.y < 0.0 || c.x > 1.0 || c.y > 1.0)
+                        return vec4(0.0, 0.0, 0.0, 1.0);
                     if (ss < 1.01)
                         return texture2D(frameTex, c);
                     float taps = ceil(ss);
@@ -186,7 +191,11 @@ struct VideoRenderer::Data {
     double renderScale = 1.0;
     Qt::Alignment alignment = Qt::AlignCenter;
     QRectF vtx; QPointF offset = {0, 0};
-    bool mpvBox = false; QRectF mpvMargins; double mpvAspect = -1;
+    bool mpvBox = false, sentBox = false; QRectF mpvMargins; double mpvAspect = -1;
+    QRectF drawn{0, 0, 1, 1};   // where the video is in the frame image, see updateFrameCoords()
+    QSize itemSize; bool resizing = false, newSource = false;
+    // moves the video from its old place on the screen to the new one, for fullscreen
+    bool transition = false; QRectF from; QElapsedTimer clock; QMetaObject::Connection swapped;
     LetterboxItem *letterbox = nullptr;
     GeometryItem *overlay = nullptr;
     Rotation rotation = Rotation::D0;
@@ -198,6 +207,24 @@ struct VideoRenderer::Data {
     QTimer sizeChecker;
     RenderFrameFunc render = nullptr;
 
+    auto progress() const -> double { return qBound(0.0, clock.elapsed() / 260.0, 1.0); }
+    // where the video is shown right now, vtx is where it belongs
+    auto shown() const -> QRectF
+    {
+        if (!transition || !p->window())
+            return vtx;
+        const auto off = QPointF(p->window()->mapToGlobal(QPoint(0, 0))) + p->mapToScene(QPointF());
+        const auto a = from.translated(-off);
+        const double t = 1.0 - std::pow(1.0 - progress(), 3); // fast start, soft end
+        auto mix = [t] (double a, double b) { return a + (b - a) * t; };
+        return QRectF(QPointF(mix(a.left(), vtx.left()), mix(a.top(), vtx.top())),
+                      QPointF(mix(a.right(), vtx.right()), mix(a.bottom(), vtx.bottom())));
+    }
+    auto isCentered() const -> bool
+    {
+        return qAbs(vtx.center().x() - p->width() * 0.5) < 0.51 && qAbs(vtx.center().y() - p->height() * 0.5) < 0.51
+                && (qAbs(vtx.width() - p->width()) < 0.51 || qAbs(vtx.height() - p->height()) < 0.51);
+    }
     static auto isSameRatio(double r1, double r2) -> bool
         {return (r1 < 0.0 && r2 < 0.0) || qFuzzyCompare(r1, r2);}
     auto targetAspectRatio() const -> double
@@ -304,14 +331,12 @@ VideoRenderer::VideoRenderer(QQuickItem *parent)
     setAcceptHoverEvents(true);
     setAcceptedMouseButtons(Qt::AllButtons);
     setFlag(ItemAcceptsDrops, true);
-    connect(&d->sizeChecker, &QTimer::timeout, [this] () {
-        if (_Change(d->frame.size, d->fboSizeHint()) |
-                _Change(d->osd.size, d->osdSizeHint())) {
-            d->redraw = true;
-            reserve(UpdateAll);
-        }
+    connect(&d->sizeChecker, &QTimer::timeout, [this] () { // the window has its new size
+        if (_Change(d->transition, false))
+            disconnect(d->swapped);
+        commit();
+        setResizing(false);
     });
-    d->sizeChecker.setInterval(300);
     d->sizeChecker.setSingleShot(true);
 }
 
@@ -380,9 +405,7 @@ auto VideoRenderer::customEvent(QEvent *event) -> void
     case NewFrame: {
         auto ds = _GetData<QSize>(event);
         if (_Change(d->sourceSize, ds) || d->mpvAspect == -2) {
-            reserve(UpdateGeometry, false);
-            d->frame.size = d->fboSizeHint();
-            d->osd.size = d->osdSizeHint();
+            d->newSource = true;
             polish();
         }
         d->redraw = true;
@@ -503,44 +526,108 @@ auto VideoRenderer::sizeHint() const -> QSize
     return crop.toSize();
 }
 
+// The frame image has the size that the window had when it was drawn. With the letterbox in it (mpvBox), the video
+// is at d->drawn in there (0..1). While the window changes its size, that part is shown where the video belongs now,
+// so the shape is always right. A new image in the final size is drawn when the size has settled.
+auto VideoRenderer::updateFrameCoords() -> void
+{
+    const auto v = d->mpvBox ? d->shown() : d->vtx;
+    const auto in = d->mpvBox ? d->drawn : QRectF(0, 0, 1, 1);
+    if (v.width() <= 0 || v.height() <= 0)
+        return;
+    const double sx = in.width() / v.width(), sy = in.height() / v.height();
+    const QRectF rect(QPointF(in.left() - v.left() * sx, in.top() - v.top() * sy), QSizeF(width() * sx, height() * sy));
+    if (_Change(d->frame.rect, rect))
+        reserve(UpdateGeometry);
+}
+
+// draw the image in the current size from now on
+auto VideoRenderer::commit() -> void
+{
+    const double w = width(), h = height();
+    if (w <= 0 || h <= 0)
+        return;
+    if (d->mpvBox)
+        d->drawn = QRectF(d->vtx.left() / w, d->vtx.top() / h, d->vtx.width() / w, d->vtx.height() / h);
+    QRectF m; // left, top, right, bottom
+    double aspect = -1;
+    if (d->mpvBox && d->vtx.width() > 0 && d->vtx.height() > 0) {
+        aspect = d->portrait ? d->vtx.height() / d->vtx.width() : d->vtx.width() / d->vtx.height();
+        // mpv puts the video in the center by itself. Then it needs nothing new when the window changes its size,
+        // which matters because it gets options some frames later than the size.
+        if (!d->isCentered()) {
+            m.setLeft(qBound(0.0, d->vtx.left() / w, 1.0));
+            m.setTop(qBound(0.0, d->vtx.top() / h, 1.0));
+            m.setRight(qBound(0.0, (w - d->vtx.right()) / w, 1.0));
+            m.setBottom(qBound(0.0, (h - d->vtx.bottom()) / h, 1.0));
+        }
+    }
+    // rounding errors are no change: a new aspect ratio makes mpv set up its output again
+    const bool sameAspect = aspect > 0 && d->mpvAspect > 0 ? qAbs(aspect / d->mpvAspect - 1) < 1e-4
+                                                            : aspect == d->mpvAspect;
+    if (_Change(d->sentBox, d->mpvBox) | _Change(d->mpvMargins, m) | !sameAspect) {
+        d->mpvAspect = aspect;
+        emit mpvMarginsChanged(d->mpvBox, d->mpvMargins, d->mpvAspect);
+    }
+    if (_Change(d->frame.size, d->fboSizeHint()) | _Change(d->osd.size, d->osdSizeHint())) {
+        d->redraw = true;
+        reserve(UpdateAll);
+    }
+    updateFrameCoords();
+}
+
+auto VideoRenderer::beginTransition() -> void
+{
+    if (!window() || !d->mpvBox || !hasFrame() || !isVisible())
+        return;
+    const auto v = d->shown();
+    const auto tl = mapToScene(v.topLeft()), br = mapToScene(v.bottomRight());
+    const auto origin = QPointF(window()->mapToGlobal(QPoint(0, 0)));
+    d->from = QRectF(tl + origin, br + origin);
+    d->transition = true;
+    d->clock.restart();
+    // the next step after every shown frame
+    disconnect(d->swapped);
+    d->swapped = connect(window(), &QQuickWindow::frameSwapped, this, [=] () { polish(); }, Qt::QueuedConnection);
+    setResizing(true);
+    d->sizeChecker.start(600); // if the window doesn't change after all
+    polish();
+}
+
+auto VideoRenderer::setResizing(bool on) -> void
+{
+    if (_Change(d->resizing, on))
+        emit resizingChanged(on);
+}
+
 auto VideoRenderer::updatePolish() -> void
 {
     Super::updatePolish();
-    d->sizeChecker.stop();
     QRectF letter;
+    const auto size = this->size().toSize();
+    const bool resized = _Change(d->itemSize, size);
     const bool vtxChanged = _Change(d->vtx, d->frameRect({0, 0, width(), height()}, d->offset, &letter));
     const bool boxChanged = _Change(d->mpvBox, d->useMpvLetterbox());
-    if (vtxChanged || boxChanged || d->mpvAspect == -2) {
-        reserve(UpdateGeometry, false);
-        if (d->mpvBox) {
-            d->frame.rect = QRectF(0, 0, 1, 1);
-        } else {
-            const auto p0 = d->vtx.topLeft();
-            const auto p1 = d->vtx.bottomRight();
-#define NORM(v, vv) (vv - p0.v()) / double(p1.v() - p0.v())
-            d->frame.rect.setTop(NORM(y, 0));
-            d->frame.rect.setBottom(NORM(y, height()));
-            d->frame.rect.setLeft(NORM(x, 0));
-            d->frame.rect.setRight(NORM(x, width()));
-#undef NORM
-        }
-        QRectF m;
-        if (d->mpvBox && width() > 0 && height() > 0) {
-            m.setLeft(qBound(0.0, d->vtx.left() / width(), 1.0));
-            m.setTop(qBound(0.0, d->vtx.top() / height(), 1.0));
-            m.setRight(qBound(0.0, (width() - d->vtx.right()) / width(), 1.0));
-            m.setBottom(qBound(0.0, (height() - d->vtx.bottom()) / height(), 1.0));
-        }
-        double aspect = -1;
-        if (d->mpvBox && d->vtx.width() > 0 && d->vtx.height() > 0)
-            aspect = d->portrait ? d->vtx.height() / d->vtx.width() : d->vtx.width() / d->vtx.height();
-        if (boxChanged | _Change(d->mpvMargins, m) | _Change(d->mpvAspect, aspect))
-            emit mpvMarginsChanged(d->mpvBox, d->mpvMargins, d->mpvAspect);
-        if (boxChanged && _Change(d->frame.size, d->fboSizeHint())) {
-            d->redraw = true;
-            reserve(UpdateAll);
+    if (d->transition) {
+        if (!d->mpvBox)
+            d->transition = false;
+        else if (resized) // starts to move when the window has its new size
+            d->clock.restart();
+        else if (d->progress() >= 1.0)
+            d->transition = false;
+        if (!d->transition) {
+            disconnect(d->swapped);
+            commit();
+            d->sizeChecker.start(0);
         }
     }
+    const bool force = _Change(d->newSource, false) || boxChanged || d->mpvAspect == -2;
+    if (resized && !force) {
+        setResizing(true);
+        d->sizeChecker.start(d->transition ? 600 : 150); // commits; a running transition does it earlier
+    } else if (vtxChanged || force)
+        commit();
+    updateFrameCoords();
     if (d->onLetterbox) {
         d->osd.rect = QRectF(0, 0, 1, 1);
         d->osd.margins.setTop(d->vtx.top());
@@ -551,13 +638,13 @@ auto VideoRenderer::updatePolish() -> void
         d->osd.rect = d->frame.rect;
         d->osd.margins = QMargins();
     }
+    d->letterbox->setVisible(!d->mpvBox); // else the bars are in the image, with subtitles on them
     if (d->letterbox->set(rect(), letter))
         emit screenRectChanged(d->letterbox->screen());
     if (d->overlay) {
         const auto g = d->onLetterbox ? rect() : d->letterbox->screen();
         d->overlay->setGeometry(g);
     }
-    d->sizeChecker.start();
 }
 
 auto VideoRenderer::setFlipped(bool horizontal, bool vertical) -> void

@@ -91,6 +91,8 @@ public:
     auto setUpdateCallback(std::function<void(void)> &&cb) -> void;
     auto update() -> void;
     auto holdFrame() -> void;
+    // false: show frames up to some ms early instead of waiting for their time, so that animations don't stutter
+    auto setRenderBlocking(bool on) -> void;
     auto render(OpenGLFramebufferObject *frame, OpenGLFramebufferObject *osd,
                 const QMargins &m) -> int;
     auto initializeGL(QOpenGLContext *ctx) -> void;

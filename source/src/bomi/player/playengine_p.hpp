@@ -117,6 +117,7 @@ struct PlayEngine::Data {
     int decoder = 0;  // 0 auto, 1 DXVA2 zero-copy, 2 D3D11VA copy, 3 NVDEC
     auto hwdecOption() const -> QByteArray;
     auto applyHwdec() -> void;
+    bool resizing = false;
     auto updateRtx() -> void;
     auto updateFrameGen() -> void;
     auto updateVideoSync() -> void;
