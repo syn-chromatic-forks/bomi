@@ -298,7 +298,7 @@ SubtitleFindDialog::SubtitleFindDialog(QWidget *parent)
     connect(d->finder, &OpenSubtitlesFinder::downloaded, this,
             [this] (const QByteArray &data, int remaining) {
         if (remaining >= 0)
-            d->setMessage(tr("Downloaded, %1 more today").arg(remaining));
+            d->setMessage(tr("Downloaded. OpenSubtitles.com allows you %1 more today").arg(remaining));
         else
             d->setMessage(tr("Downloaded"));
         d->writeData(d->download, data);

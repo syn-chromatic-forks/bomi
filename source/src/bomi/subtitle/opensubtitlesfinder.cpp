@@ -65,7 +65,7 @@ auto call(Job &job, const QString &path, const QByteArray &post, QJsonObject *js
     if (status == 429)
         return OpenSubtitlesFinder::tr("Too many requests, try again in a moment");
     if (!message.isEmpty()) // 406: no downloads left today, and when there are new ones
-        return message.left(300);
+        return OpenSubtitlesFinder::tr("OpenSubtitles.com says: %1").arg(message.left(300));
     return OpenSubtitlesFinder::tr("OpenSubtitles.com has a problem (%1), try again later").arg(status);
 }
 
